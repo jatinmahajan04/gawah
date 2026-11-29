@@ -1,0 +1,117 @@
+// Shared types for every Gawah module. Keep this file the single source of truth.
+
+/** One recognition hypothesis from SpeechRecognition (or typed debug input, confidence 1). */
+export type Alternative = { transcript: string; confidence: number };
+
+/** What a single listen() call produced. Alternatives are sorted by confidence, highest first. */
+export type ListenResult =
+  | { kind: 'speech'; alternatives: Alternative[] }
+  | { kind: 'silence' } // nothing heard within the silence timeout (8 s)
+  | { kind: 'aborted' } // cancelled by the app (e.g. user tapped mic again, flow changed)
+  | { kind: 'error'; error: string }; // recognition error (network, not-allowed, ...)
+
+/** sense of relative words: 'past' for complaints ("कल" = yesterday), 'future' for promises ("कल" = tomorrow). */
+export type DateMode = 'past' | 'future';
+
+export type Period = 'am' | 'pm';
+
+/** Result of parsing a date/time phrase out of an utterance. */
+export type ParsedDateTime = {
+  /** Local calendar date YYYY-MM-DD, if a day was mentioned (आज, कल, परसों, weekday, "28 नवंबर", "5 तारीख"). */
+  date?: string;
+  /** Hour in 24h (0-23) once the period is known; raw 1-12 while ampmKnown is false. */
+  hour?: number;
+  minute?: number;
+  /** false when an hour 1-12 was given with no part of day ("10 बजे") -> flow asks "सुबह या रात?". */
+  ampmKnown: boolean;
+  /** The fragment of text that matched, for evidence quotes. */
+  text: string;
+};
+
+/** Fields of a complaint, as filled from speech. undefined = not yet known. */
+export type Slots = {
+  lender?: string;
+  datetime?: ParsedDateTime;
+  /** What the agent said (quote / paraphrase from her words). */
+  agentSaid?: string;
+  /** Whether family / friends / neighbours were contacted or threatened to be told. */
+  familyContacted?: boolean;
+  /** The words that showed family contact (e.g. "मेरे भाई को भी फ़ोन किया"). */
+  familyEvidence?: string;
+  /** Number of calls that day; optional and never asked. */
+  callCount?: number;
+};
+
+/** Required slots in the order the flow asks for them. */
+export type RequiredSlot = 'lender' | 'datetime' | 'agentSaid' | 'familyContacted';
+
+export type RuleId = 1 | 2 | 3 | 4;
+export type RuleStatus = 'pass' | 'fail' | 'unsure';
+export type RuleResult = {
+  id: RuleId;
+  status: RuleStatus;
+  /** Quote from the borrower's / caller's words that supports the status ('' if none). */
+  evidence: string;
+  titleHi: string;
+  titleEn: string;
+};
+
+/** What the rule checker needs. */
+export type RuleInput = {
+  datetime?: ParsedDateTime;
+  agentSaid?: string;
+  familyContacted?: boolean;
+  familyEvidence?: string;
+  callCount?: number;
+  /** Full raw text (all her utterances, or the call transcript) for keyword scanning. */
+  transcript: string;
+};
+
+/** A promise the borrower made on a call, e.g. 2000 by the next 5th. */
+export type PromiseRecord = {
+  id: string;
+  amount?: number;
+  /** YYYY-MM-DD */
+  date?: string;
+  /** Her words. */
+  text: string;
+  callId?: string;
+  confirmed: boolean;
+  createdAt: string; // ISO
+};
+
+export type CallLine = { speaker: 'gawah' | 'lender' | 'borrower'; text: string; at: string /* ISO */ };
+
+export type CallRecord = {
+  id: string; // 'A' | 'B' | 'C' plus timestamp suffix
+  scenario: 'A' | 'B' | 'C';
+  lender: string;
+  /** Simulated call start, local YYYY-MM-DDTHH:mm */
+  startedAt: string;
+  transcript: CallLine[];
+  rules: RuleResult[];
+  promiseId?: string;
+  complaintRef?: string;
+};
+
+export type ComplaintStatus = 'भेजी गई (डेमो)' | 'सहेजी गई';
+
+export type Complaint = {
+  /** GW-YYYYMMDD-NNN, date = filing date, NNN = sequence that day starting 001. */
+  ref: string;
+  createdAt: string; // ISO
+  slots: Slots;
+  rules: RuleResult[];
+  status: ComplaintStatus;
+  letterHi: string;
+  letterEn: string;
+  /** Call transcript attached as evidence when filed from a recorded call. */
+  evidence?: CallLine[];
+  source: 'spoken' | 'call';
+};
+
+export type StoreData = {
+  complaints: Complaint[];
+  calls: CallRecord[];
+  promises: PromiseRecord[];
+};
