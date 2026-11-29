@@ -6,9 +6,9 @@ import { parseYesNo } from './yesno';
 
 export const QUESTIONS: Record<RequiredSlot, string> = {
   lender: 'किस कंपनी से लोन लिया है?',
-  datetime: 'यह कब हुआ? दिन और समय बताइए।',
+  datetime: 'कॉल किस दिन और कितने बजे आई थी?',
   agentSaid: 'एजेंट ने क्या कहा?',
-  familyContacted: 'क्या एजेंट ने आपके घरवालों, रिश्तेदारों या पड़ोसियों को फ़ोन किया या बताया?',
+  familyContacted: 'क्या उन्होंने घर में या पड़ोस में किसी और से बात की?',
 };
 
 // ---------- clause + keyword helpers ----------
