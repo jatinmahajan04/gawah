@@ -1,32 +1,124 @@
-# React + TypeScript + Vite
+# Gawah (गवाह): a witness for every borrower
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Gawah lets a microfinance borrower who cannot read file a complaint against a loan recovery agent just by talking in Hindi.
+It asks a few short questions out loud, checks what happened against the RBI rules for recovery agents, and reads the complaint back before filing.
+Recorded recovery calls become evidence: Gawah notes what the agent said, what she promised, and which rules were broken.
 
-Currently, two official plugins are available:
+<p>
+  <img src="docs/screenshot.png" alt="Gawah home screen: the greeting and the big बोलिए button" width="560">
+  <img src="docs/screenshot-letter.png" alt="A filed complaint letter with the broken RBI rules" width="240">
+</p>
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Live: https://jatinmahajan04.github.io/gawah/ (open in Chrome and allow the microphone)
+- Demo video: coming soon
 
-## React Compiler
+Built for the hackathon "India Runs on Voice" (Scaler x Wispr), theme: public infrastructure and civic services.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Who it is for
 
-## Expanding the Oxlint configuration
+Mostly women in villages, on basic Android phones, in noisy homes, speaking Hindi with regional accents and English words like loan, EMI and agent.
+She never types and never reads. Every step works by voice, with large tap buttons only as a fallback.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## How to run
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open the printed localhost URL in Chrome and allow the microphone. No API key is needed.
+
+- Debug mode: add `?debug=1` to the URL to type instead of speaking (also has buttons to simulate silence and low-confidence speech).
+- Unit tests: `npm test`
+- End-to-end tests: `npx playwright install chromium && npm run test:e2e`
+- Production build: `npm run build`
+
+## How the voice flow works
+
+### Complaint (home screen)
+
+1. Gawah: "नमस्ते, मैं गवाह हूँ। बताइए, क्या हुआ?" She tells the whole story in one go, for example "कल रात 10 बजे एजेंट ने फ़ोन करके धमकी दी, और मेरे भाई को भी फ़ोन किया।"
+2. Gawah picks out the lender, day and time, what the agent said, and whether family or neighbours were contacted. It only asks for what is missing:
+   - "किस कंपनी से लोन लिया है?"
+   - "कॉल किस दिन और कितने बजे आई थी?"
+   - "एजेंट ने क्या कहा?"
+   - "क्या उन्होंने घर में या पड़ोस में किसी और से बात की?"
+3. Lender check: "सवेरा फाइनेंस, सही?" On "नहीं": "कंपनी का नाम फिर से बताइए।"
+4. Read-back: "आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने धमकी दी और आपके भाई को फ़ोन किया। यह RBI के तीन नियमों के ख़िलाफ़ है। भेज दूँ?"
+   On "नहीं": "क्या बदलना है?" and she corrects that one part.
+5. On "हाँ" the complaint letter appears with a reference like `GW-20261129-001`, and Gawah says:
+   "शिकायत भेज दी गई। 30 दिन में जवाब न आए तो RBI हेल्पलाइन 14448 पर बात करें।"
+
+### Recorded call (कॉल tab)
+
+Three sample recovery calls are simulated with text-to-speech.
+
+1. Disclosure: "यह कॉल ग्राहक की ओर से गवाह द्वारा रिकॉर्ड की जा रही है।"
+2. The agent's line plays (for example "पैसे नहीं दिए तो घर आकर सबके सामने बेइज़्ज़ती करेंगे।") and she replies by voice.
+3. Gawah reads back her promise: "आपने 5 तारीख तक 2,000 रुपये देने का वादा किया। सही है?"
+4. The broken rules are shown, then "शिकायत भेज दूँ?" On "हाँ" a letter is filed with the call transcript as evidence.
+   If no rule was broken: "इस कॉल में RBI का कोई नियम नहीं टूटा। कॉल सहेज ली गई।"
+
+### Ask (पूछिए tab)
+
+"पूछिए, क्या जानना है?" She asks, for example, "कितनी शिकायतें भेजी हैं?" and Gawah answers aloud only from her saved complaints and calls.
+If it does not have the answer: "यह मेरे पास नहीं है।"
+
+## What happens when speech fails
+
+- Unclear or low-confidence speech: "आवाज़ साफ़ नहीं आई, एक बार फिर बोलिए।" and it listens again.
+- A yes/no question answered with something else: "हाँ या नहीं में बताइए।" plus the question again.
+- After two failed tries on a yes/no question, big हाँ / नहीं buttons appear.
+- Silence: the question is repeated once, then "मैं यहीं हूँ, जब चाहें बोलिए।" and Gawah stops listening. Tapping the mic resumes from the same step.
+- Ambiguous time ("10 बजे"): Gawah never guesses and asks "सुबह या रात?"
+- The lender name is always confirmed before it goes into the letter.
+- Tapping the mic while Gawah is speaking interrupts her and starts listening.
+- No speech recognition in the browser: Gawah shows "Chrome में खोलें" and tap buttons.
+- Nothing is ever filed without a clear "हाँ".
+
+## The four RBI rules checked
+
+From the RBI circular of 12 August 2022 on recovery agents:
+
+1. No calls before 8 am or after 7 pm.
+2. No threats, abuse or intimidation.
+3. No contacting family, friends or neighbours about the loan.
+4. No repeated calls (3 or more in a day). Checked only if she mentions it.
+
+Each rule is shown on the letter as broken, not broken or unsure, with her own words as the quote.
+
+## Project structure
+
+| Path | What it does |
+|---|---|
+| `src/speech/` | Browser speech recognition and text-to-speech, plus the debug (typed) input |
+| `src/parse/` | Hindi parsing: numbers, dates and times, complaint slots, yes/no |
+| `src/rules.ts` | The four RBI rule checks |
+| `src/complaint.ts` | Builds the complaint, read-back text and letter |
+| `src/store.ts` | Saved complaints and calls (localStorage, no backend) |
+| `src/flow/` | Voice flows (complaint, call, ask) as state tables and the runner that handles retries, silence and interrupts |
+| `src/llm.ts` | Optional LLM slot extraction |
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pitch deck: [docs/deck.pdf](docs/deck.pdf). Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+
+## Optional LLM
+
+The settings screen accepts an API key, stored only in this browser (localStorage). If set, an LLM fills in only the fields the rule-based parser missed.
+On any error or after a 4 second timeout it falls back silently to the rule-based parser. The app works fully without it.
+
+## Limitations
+
+- This is a prototype.
+- Recovery calls are simulated with text-to-speech, not real phone calls.
+- Complaints are not actually sent anywhere. Their status shows "भेजी गई (डेमो)".
+- Browser speech recognition quality varies, and it needs Chrome and a network connection.
+- The rules cover RBI-regulated lenders only.
+- "सवेरा फाइनेंस" is a made-up lender used for the demo.
+
+## Team
+
+Team VandeMataram, for the hackathon "India Runs on Voice" (Scaler x Wispr).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
