@@ -1,0 +1,432 @@
+// The spoken complaint flow as an explicit state table. React-free.
+import type { Complaint, RequiredSlot, RuleResult, Slots } from '../types';
+import { QUESTIONS, answerForSlot, extractSlots, findLender } from '../parse/slots';
+import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
+import { parseYesNo } from '../parse/yesno';
+import { normalizeHi } from '../parse/numbers';
+import { brokenRules, checkRules } from '../rules';
+import { buildComplaint, readBackText } from '../complaint';
+import { nextSeq, saveComplaint } from '../store';
+import type { Effects, FlowDef, Input, StateDef, Step } from './types';
+import { YESNO_HINT, bestOf, reask, retry, unclearYesNo } from './runner';
+
+export const GREETING = 'नमस्ते, मैं गवाह हूँ। बताइए, क्या हुआ?';
+export const GREETING_AGAIN = 'बताइए, क्या हुआ?';
+export const PERIOD_QUESTION = 'सुबह या रात?';
+export const LENDER_AGAIN = 'कंपनी का नाम फिर से बताइए।';
+export const EDIT_QUESTION = 'क्या बदलना है?';
+export const EDIT_OPTIONS = 'कंपनी का नाम, दिन और समय, एजेंट की बात, या घरवालों की बात?';
+export const FILED_LINE = 'शिकायत भेज दी गई। 30 दिन में जवाब न आए तो RBI हेल्पलाइन 14448 पर बात करें।';
+export const SAVED_LINE = 'रिकॉर्ड सहेज लिया गया।';
+const NOT_UNDERSTOOD = 'माफ़ कीजिए, समझ नहीं आया।';
+
+export type ComplaintOpts = { greet?: boolean };
+
+export type ComplaintData = {
+  greet: boolean;
+  slots: Slots;
+  lenderConfirmed: boolean;
+  /** Fields she could not answer after two tries: not asked again. */
+  skipped: Partial<Record<RequiredSlot | 'period', boolean>>;
+  /** Non-answers per field, for the skip rule. */
+  tries: Partial<Record<RequiredSlot | 'period', number>>;
+  /** Her first description, and later answers tagged by field (for the rules' keyword scan). */
+  desc: string;
+  answers: { slot: RequiredSlot; text: string }[];
+  rules: RuleResult[];
+  editTries: number;
+  complaint?: Complaint;
+};
+
+const now = (fx: Effects) => fx.now();
+
+// ---------- helpers ----------
+
+/** Fill fields that are still missing from a later utterance; datetime parts are merged. */
+function fillMissing(d: ComplaintData, ex: Slots): void {
+  const s = d.slots;
+  if (ex.lender && !s.lender) {
+    s.lender = ex.lender;
+    d.lenderConfirmed = false;
+  }
+  if (ex.datetime && (!s.datetime || s.datetime.hour === undefined)) s.datetime = mergeDateTime(s.datetime, ex.datetime);
+  if (ex.agentSaid && !s.agentSaid) s.agentSaid = ex.agentSaid;
+  if (ex.familyContacted !== undefined && s.familyContacted === undefined) {
+    s.familyContacted = ex.familyContacted;
+    if (ex.familyEvidence) s.familyEvidence = ex.familyEvidence;
+  }
+  if (ex.callCount !== undefined && s.callCount === undefined) s.callCount = ex.callCount;
+}
+
+/** What to do next: first open question in asking order, else the read-back. */
+export function nextStep(d: ComplaintData): Step {
+  const s = d.slots;
+  const dt = s.datetime;
+  if (dt && dt.hour !== undefined && !dt.ampmKnown && !d.skipped.period) return { to: 'askPeriod' };
+  if (!s.lender && !d.skipped.lender) return { to: 'ask-lender' };
+  if (s.lender && !d.lenderConfirmed) return { to: 'confirmLender' };
+  if ((!dt || dt.hour === undefined) && !d.skipped.datetime) return { to: 'ask-datetime' };
+  if (!s.agentSaid && !d.skipped.agentSaid) return { to: 'ask-agentSaid' };
+  if (s.familyContacted === undefined && !d.skipped.familyContacted) return { to: 'ask-familyContacted' };
+  return { to: 'readBack' };
+}
+
+/** A non-answer: ask once more, then skip the field. */
+function nonAnswer(d: ComplaintData, key: RequiredSlot | 'period', id: string): Step {
+  d.tries[key] = (d.tries[key] ?? 0) + 1;
+  if (d.tries[key]! >= 2) {
+    d.skipped[key] = true;
+    return nextStep(d);
+  }
+  return reask(id, NOT_UNDERSTOOD);
+}
+
+const NOT_A_NAME = new Set(
+  ['नहीं', 'नही', 'ना', 'न', 'nahi', 'nahin', 'nai', 'no', 'not', 'गलत', 'ग़लत', 'galat', 'wrong', 'सही', 'sahi', 'है', 'hai', 'जी',
+    'ji', 'नाम', 'naam', 'name', 'कंपनी', 'company', 'वो', 'यह', 'ये', 'था', 'थी', 'तो', 'बल्कि', 'balki'].map(normalizeHi),
+);
+
+/** Lender name in a reply such as "नहीं, उजाला फाइनेंस" or "उजाला"; undefined if it holds no name. */
+export function lenderFromReply(text: string, n: Date): string | undefined {
+  const found = findLender(text);
+  if (found) return found;
+  const words = text.split(/[\s,।.!?]+/).filter((w) => w && !NOT_A_NAME.has(normalizeHi(w)));
+  if (!words.length) return undefined;
+  return answerForSlot('lender', words.join(' '), { now: n }).lender;
+}
+
+/** The rules' keyword scan: her description plus later answers, minus anything she corrected. */
+function transcriptOf(d: ComplaintData): string {
+  return [d.desc, ...d.answers.map((a) => a.text)].filter(Boolean).join('\n');
+}
+
+type EditField = RequiredSlot;
+const has = (t: string, words: string[]) => words.some((w) => t.includes(normalizeHi(w)));
+const LENDER_WORDS = ['कंपनी', 'नाम', 'फाइनेंस', 'फ़ाइनेंस', 'फायनेंस', 'finance', 'company', 'बैंक', 'bank', 'lender'];
+const TIME_WORDS = ['दिन', 'समय', 'बजे', 'तारीख', 'time', 'टाइम', 'वक्त', 'वक़्त', 'date', 'डेट', 'कब', 'सुबह', 'रात', 'शाम', 'दोपहर'];
+const SAID_STRONG = ['क्या कहा', 'कहा', 'बोला', 'बोले', 'धमकी', 'said'];
+const FAMILY_WORDS = ['भाई', 'घर', 'पड़ोस', 'पडोस', 'परिवार', 'बहन', 'पति', 'रिश्तेदार', 'family', 'बेटा', 'बेटी', 'सास', 'ससुर'];
+const SAID_WEAK = ['बात', 'बोल'];
+
+/** Which field she wants to change. */
+export function detectField(text: string): EditField | null {
+  const t = normalizeHi(text);
+  if (has(t, LENDER_WORDS)) return 'lender';
+  if (has(t, TIME_WORDS)) return 'datetime';
+  if (has(t, SAID_STRONG)) return 'agentSaid';
+  if (has(t, FAMILY_WORDS)) return 'familyContacted';
+  if (has(t, SAID_WEAK)) return 'agentSaid';
+  return null;
+}
+
+/** New value for the field, if the edit answer already carries one. Returns true if applied. */
+function applyEditValue(d: ComplaintData, field: EditField, text: string, n: Date): boolean {
+  const s = d.slots;
+  switch (field) {
+    case 'lender': {
+      const l = findLender(text);
+      if (!l) return false;
+      s.lender = l;
+      d.lenderConfirmed = false;
+      return true;
+    }
+    case 'datetime': {
+      const dt = parseDateTime(text, { now: n, mode: 'past' });
+      if (!dt || (dt.hour === undefined && !dt.date)) return false;
+      s.datetime = mergeDateTime(s.datetime, dt);
+      return true;
+    }
+    case 'agentSaid': {
+      if (!/(?:कहा|बोला|बोले|बोली|धमकी\s+दी)\s+(?:कि|की)\s+\S/.test(text)) return false;
+      const ex = extractSlots(text, { now: n });
+      if (!ex.agentSaid) return false;
+      s.agentSaid = ex.agentSaid;
+      return true;
+    }
+    case 'familyContacted': {
+      // "भाई वाली बात गलत है" names the field, it is not a new value.
+      if (/गलत|ग़लत|galat|wrong/i.test(text)) return false;
+      const ex = extractSlots(text, { now: n });
+      if (ex.familyContacted === undefined) return false;
+      s.familyContacted = ex.familyContacted;
+      s.familyEvidence = ex.familyEvidence;
+      return true;
+    }
+  }
+  return false;
+}
+
+function clearField(d: ComplaintData, field: EditField): void {
+  const s = d.slots;
+  if (field === 'lender') {
+    s.lender = undefined;
+    d.lenderConfirmed = false;
+  } else if (field === 'datetime') s.datetime = undefined;
+  else if (field === 'agentSaid') s.agentSaid = undefined;
+  else {
+    s.familyContacted = undefined;
+    s.familyEvidence = undefined;
+  }
+}
+
+// ---------- states ----------
+
+/** Answer to the question for one field (all alternatives tried), then extraction on the answer too. */
+function slotState(slot: RequiredSlot): StateDef<ComplaintData> {
+  const id = `ask-${slot}`;
+  return {
+    say: () => QUESTIONS[slot],
+    expect: 'slot',
+    onInput: (d, input, fx) => {
+      const n = now(fx);
+      const ans =
+        slot === 'lender'
+          ? bestOf(input.alts, (t) => ({ lender: lenderFromReply(t, n) }))
+          : bestOf(input.alts, (t) => answerForSlot(slot, t, { now: n }));
+      const progressed = applyAnswer(d, slot, ans);
+      fillMissing(d, bestOf(input.alts, (t) => extractSlots(t, { now: n })));
+      if (!progressed) return nonAnswer(d, slot, id);
+      d.answers.push({ slot, text: input.text });
+      return nextStep(d);
+    },
+    onUnclear: retry,
+    onSilence: 'repeat',
+    onNo: null,
+  };
+}
+
+/** Put the answer for `slot` into the slots. false if it carried nothing for that field. */
+function applyAnswer(d: ComplaintData, slot: RequiredSlot, ans: Partial<Slots>): boolean {
+  const s = d.slots;
+  switch (slot) {
+    case 'lender':
+      if (!ans.lender) return false;
+      s.lender = ans.lender;
+      d.lenderConfirmed = false;
+      return true;
+    case 'datetime': {
+      if (!ans.datetime) return false;
+      const before = s.datetime;
+      s.datetime = mergeDateTime(s.datetime, ans.datetime);
+      return JSON.stringify(before) !== JSON.stringify(s.datetime);
+    }
+    case 'agentSaid':
+      if (!ans.agentSaid) return false;
+      s.agentSaid = ans.agentSaid;
+      return true;
+    case 'familyContacted':
+      if (ans.familyContacted === undefined) return false;
+      s.familyContacted = ans.familyContacted;
+      s.familyEvidence = ans.familyEvidence;
+      return true;
+  }
+  return false;
+}
+
+async function describe(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
+  const n = now(fx);
+  d.desc = input.text;
+  d.slots = bestOf(input.alts, (t) => extractSlots(t, { now: n }));
+  if (fx.llmExtract) {
+    const next = nextStep(d);
+    const missing = !('to' in next) || next.to !== 'readBack';
+    if (missing) {
+      try {
+        fillMissing(d, await fx.llmExtract(input.text));
+      } catch {
+        /* rule-based result stands */
+      }
+    }
+  }
+  return nextStep(d);
+}
+
+export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
+  name: 'complaint',
+  initial: 'greeting',
+  init: (opts) => ({
+    greet: opts?.greet ?? true,
+    slots: {},
+    lenderConfirmed: false,
+    skipped: {},
+    tries: {},
+    desc: '',
+    answers: [],
+    rules: [],
+    editTries: 0,
+  }),
+  states: {
+    greeting: {
+      say: (d) => (d.greet ? GREETING : GREETING_AGAIN),
+      expect: 'free',
+      onInput: describe,
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    'ask-lender': slotState('lender'),
+    'ask-datetime': slotState('datetime'),
+    'ask-agentSaid': slotState('agentSaid'),
+    'ask-familyContacted': slotState('familyContacted'),
+
+    askPeriod: {
+      say: () => PERIOD_QUESTION,
+      expect: 'period',
+      onInput: (d, input, fx) => {
+        const dt = d.slots.datetime;
+        if (dt) {
+          // "रात 11 बजे" may also correct the hour.
+          const again = parseDateTime(input.text, { now: now(fx), mode: 'past' });
+          const withHour = again && again.hour !== undefined && again.ampmKnown ? mergeDateTime(dt, again) : undefined;
+          d.slots.datetime = withHour ?? applyPeriod(dt, input.period!);
+        }
+        return nextStep(d);
+      },
+      onUnclear: (d, input) => (input ? nonAnswer(d, 'period', 'askPeriod') : 'retry'),
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    confirmLender: {
+      say: (d) => `${d.slots.lender}, सही?`,
+      expect: 'yesno',
+      onInput: (d) => {
+        d.lenderConfirmed = true;
+        return nextStep(d);
+      },
+      onNo: (d, input, fx) => {
+        const n = now(fx);
+        const name = bestOf(input.alts, (t) => ({ lender: lenderFromReply(t, n) })).lender;
+        if (name) {
+          d.slots.lender = name;
+          return { to: 'confirmLender' };
+        }
+        return { to: 'fixLender' };
+      },
+      onUnclear: (d, input) => {
+        if (!input) return 'retry';
+        // She just said another name ("उजाला फाइनेंस"): take it as the correction.
+        const name = bestOf(input.alts, (t) => ({ lender: findLender(t) })).lender;
+        if (name && name !== d.slots.lender) {
+          d.slots.lender = name;
+          return { to: 'confirmLender' };
+        }
+        return reask('confirmLender', YESNO_HINT);
+      },
+      onSilence: 'repeat',
+    },
+
+    fixLender: {
+      say: () => LENDER_AGAIN,
+      expect: 'slot',
+      onInput: (d, input, fx) => {
+        const n = now(fx);
+        const name = bestOf(input.alts, (t) => ({ lender: lenderFromReply(t, n) })).lender;
+        if (!name) return nonAnswer(d, 'lender', 'fixLender');
+        d.slots.lender = name;
+        return { to: 'confirmLender' };
+      },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    readBack: {
+      say: () => null,
+      expect: 'none',
+      onInput: (d) => {
+        d.rules = checkRules({ ...d.slots, transcript: transcriptOf(d) });
+        return { to: 'confirm' };
+      },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    confirm: {
+      say: (d) => readBackText(d.slots, d.rules),
+      expect: 'yesno',
+      onInput: () => ({ to: 'file' }),
+      onNo: (d) => {
+        d.editTries = 0;
+        return { to: 'editWhich' };
+      },
+      onUnclear: unclearYesNo('confirm'),
+      onSilence: 'repeat',
+    },
+
+    editWhich: {
+      say: (d) => (d.editTries ? `${EDIT_QUESTION} ${EDIT_OPTIONS}` : EDIT_QUESTION),
+      expect: 'free',
+      onInput: (d, input, fx) => {
+        const n = now(fx);
+        let field: EditField | null = null;
+        let text = input.text;
+        for (const a of input.alts) {
+          field = detectField(a.transcript);
+          if (field) {
+            text = a.transcript;
+            break;
+          }
+        }
+        if (!field) {
+          // "कुछ नहीं" / "सब सही है" / "हाँ": nothing to change, ask again whether to send.
+          if (/कुछ\s*नहीं|सब\s*सही|kuch\s*nahi/i.test(input.text) || parseYesNo(input.alts) === 'yes') return { to: 'confirm' };
+          d.editTries++;
+          return d.editTries >= 3 ? { to: 'confirm' } : { to: 'editWhich', prefix: NOT_UNDERSTOOD };
+        }
+        d.skipped[field] = false;
+        d.tries[field] = 0;
+        if (field === 'datetime') {
+          d.skipped.period = false;
+          d.tries.period = 0;
+        }
+        // Her old words about this field no longer count for the rules.
+        d.answers = d.answers.filter((a) => a.slot !== field);
+        // Her first description mixes every field; once she corrects the agent's words or family contact,
+        // it no longer counts for the rules' keyword scan (the slots still hold what she has not changed).
+        if (field === 'agentSaid' || field === 'familyContacted') d.desc = '';
+        if (!applyEditValue(d, field, text, n)) clearField(d, field);
+        else d.answers.push({ slot: field, text });
+        return nextStep(d);
+      },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    file: {
+      say: () => null,
+      expect: 'none',
+      onInput: (d, _input, fx) => {
+        const n = now(fx);
+        const sent = brokenRules(d.rules).length > 0;
+        const c = buildComplaint({
+          slots: { ...d.slots },
+          rules: d.rules,
+          now: n,
+          seq: nextSeq(n),
+          source: 'spoken',
+          status: sent ? 'भेजी गई (डेमो)' : 'सहेजी गई',
+        });
+        saveComplaint(c);
+        d.complaint = c;
+        fx.showLetter(c);
+        return { to: 'filed' };
+      },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    filed: {
+      say: (d) => (d.complaint?.status === 'सहेजी गई' ? SAVED_LINE : FILED_LINE),
+      expect: 'none',
+      onInput: () => ({ end: true }),
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+  },
+};
