@@ -73,7 +73,7 @@ File a complaint against a recovery agent <strong>just by talking</strong>.
 <div class="card"><div class="big">2025</div>Karnataka law against coercive recovery, after suicides linked to harassment</div>
 </div>
 
-<div class="src">Sources: RBI circular, 12 Aug 2022; RBI directions, 6 Aug 2026 (effective 1 Jan 2027); SIDBI and Equifax, Microfinance Pulse; Karnataka 2025 law.</div>
+<div class="src">Sources: RBI circular, 12 Aug 2022; RBI directions, 6 Aug 2026 (effective 1 Jan 2027); SIDBI and Equifax, Microfinance Pulse; Karnataka Microfinance (Prevention of Coercive Actions) Act, 2025.</div>
 
 ---
 
@@ -95,7 +95,7 @@ File a complaint against a recovery agent <strong>just by talking</strong>.
 </div>
 </div>
 
-<div class="src">Sources: MFIN Micrometer Q1 FY2026-27; Karnataka: about 63 lakh borrowers; 2025 law against coercive recovery.</div>
+<div class="src">Sources: MFIN Micrometer Q1 FY2026-27; Karnataka Microfinance (Prevention of Coercive Actions) Act, 2025.</div>
 
 ---
 
@@ -105,7 +105,7 @@ File a complaint against a recovery agent <strong>just by talking</strong>.
 <div class="card">
 <h2>Today</h2>
 
-- Agent calls at 10 pm, threatens her
+- Agent calls late at night (after 7 pm), threatens her
 - Lender keeps the recording
 - Complaint = a written form
 - She stays silent
@@ -122,6 +122,8 @@ File a complaint against a recovery agent <strong>just by talking</strong>.
 </div>
 </div>
 
+<div class="src">Source: RBI circular, 12 Aug 2022 (no recovery calls before 8 am or after 7 pm).</div>
+
 ---
 
 # The voice flow
@@ -134,7 +136,7 @@ File a complaint against a recovery agent <strong>just by talking</strong>.
 <div class="num">5</div><div><span class="who">She:</span> "हाँ" → "शिकायत भेज दी गई। 30 दिन में जवाब न आए तो RBI हेल्पलाइन 14448 पर बात करें।"</div>
 </div>
 
-<div class="src">14448: RBI helpline number used in the product.</div>
+<div class="src">RBI Integrated Ombudsman Scheme: 30 days for the lender to reply before she can go to RBI; 14448 is the RBI contact centre helpline.</div>
 
 ---
 
