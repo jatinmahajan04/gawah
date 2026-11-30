@@ -141,3 +141,16 @@ test('"नहीं" at confirm asks what to change; a new lender is read back',
   await expect(page.getByTestId('letter')).toContainText(NEW);
   expect((await store(page)).complaints[0].slots.lender).toBe(NEW);
 });
+
+test('no rule broken: a plain "नहीं" to "फिर भी रिकॉर्ड सहेज दूँ?" ends without saving or looping', async ({ page }) => {
+  await say(page, 'greeting', `${LENDER} के एजेंट ने कल सुबह 11 बजे फ़ोन करके कहा कि EMI जमा करो`);
+  await say(page, 'confirmLender', 'हाँ');
+  await say(page, 'ask-familyContacted', 'किसी से नहीं');
+  await waitListening(page, 'confirm');
+  expect((await gawahLines(page)).at(-1)).toContain('फिर भी रिकॉर्ड सहेज दूँ?');
+  await say(page, 'confirm', 'नहीं');
+  await expect(app(page)).toHaveAttribute('data-state', 'done');
+  await expectLastGawah(page, 'ठीक है, रिकॉर्ड नहीं सहेजा।');
+  expect((await gawahLines(page)).join('\n')).not.toContain(EDIT_QUESTION);
+  expect((await store(page)).complaints).toHaveLength(0);
+});

@@ -6,6 +6,7 @@ import {
   FILED_LINE,
   GREETING,
   LENDER_AGAIN,
+  NOT_SAVED_LINE,
   PERIOD_QUESTION,
   SAVED_LINE,
   complaintFlow,
@@ -13,7 +14,7 @@ import {
   lenderFromReply,
 } from './complaint';
 import { IDLE_LINE, UNCLEAR_LINE, YESNO_HINT } from './runner';
-import { TEST_NOW, alts, error, low, play, silence } from './testkit';
+import { TEST_NOW, alts, error, low, play, settle, silence } from './testkit';
 
 const EXAMPLE = 'कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।';
 const AMBIGUOUS = 'सवेरा फाइनेंस के एजेंट ने परसों 10 बजे फ़ोन करके धमकी दी';
@@ -80,6 +81,14 @@ describe('complaint flow: time', () => {
     expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
     await say('नहीं');
     expect(io.lines.at(-1)).toContain('27 नवंबर रात 10 बजे');
+    expect(io.lines.at(-1)).toContain('दो नियमों');
+  });
+
+  it('"2 बजे" answered "रात" is 2 am, as "कल रात 2 बजे" said inline (not afternoon)', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने कल 2 बजे फ़ोन करके धमकी दी']);
+    expect(io.lines.at(-1)).toBe(PERIOD_QUESTION);
+    await say('रात', 'हाँ', 'किसी से नहीं');
+    expect(io.lines.at(-1)).toContain('28 नवंबर रात 2 बजे');
     expect(io.lines.at(-1)).toContain('दो नियमों');
   });
 
@@ -250,6 +259,25 @@ describe('complaint flow: no rule broken', () => {
     expect(io.lines.at(-1)).toBe(SAVED_LINE);
     expect(runner.getSnapshot().letter?.status).toBe('सहेजी गई');
   });
+
+  const NO_RULE = 'सवेरा फाइनेंस के एजेंट ने कल सुबह 11 बजे फ़ोन करके कहा कि EMI जमा करो';
+
+  it('a plain "नहीं" to "फिर भी रिकॉर्ड सहेज दूँ?" ends without saving', async () => {
+    const { io, runner, say } = await play(complaintFlow, {}, [NO_RULE, 'हाँ', 'किसी से नहीं']);
+    expect(io.lines.at(-1)).toContain('फिर भी रिकॉर्ड सहेज दूँ?');
+    await say('नहीं');
+    expect(io.lines.at(-1)).toBe(NOT_SAVED_LINE);
+    expect(io.lines).not.toContain(EDIT_QUESTION);
+    expect(runner.getSnapshot().state).toBe('done');
+    expect(loadStore().complaints).toHaveLength(0);
+  });
+
+  it('"नहीं, समय गलत है, रात 10 बजे" still edits the field', async () => {
+    const { io, say } = await play(complaintFlow, {}, [NO_RULE, 'हाँ', 'किसी से नहीं']);
+    await say('नहीं, समय गलत है, रात 10 बजे');
+    expect(io.lines.at(-1)).toContain('28 नवंबर रात 10 बजे');
+    expect(io.lines.at(-1)).toContain('भेज दूँ?');
+  });
 });
 
 describe('complaint flow: alternatives, errors, cancel', () => {
@@ -274,6 +302,19 @@ describe('complaint flow: alternatives, errors, cancel', () => {
     await say();
     expect(io.hearCalls).toBe(hears); // did not hammer the broken mic
     expect(loadStore().complaints).toHaveLength(1);
+  });
+
+  it('after a mic error, the next flow listens again', async () => {
+    const { io, runner, done } = await play(complaintFlow, {}, [error('network')]);
+    expect(runner.getSnapshot().error).toContain('इंटरनेट');
+    const hears = io.hearCalls;
+    runner.navigate('home');
+    await done;
+    const again = runner.start(complaintFlow, { greet: false });
+    await settle(runner, io, again);
+    expect(io.hearCalls).toBe(hears + 1);
+    expect(runner.getSnapshot().listening).toBe(true);
+    runner.cancel();
   });
 
   it('cancel aborts listening cleanly', async () => {

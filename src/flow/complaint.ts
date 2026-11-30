@@ -18,6 +18,7 @@ export const EDIT_QUESTION = 'क्या बदलना है?';
 export const EDIT_OPTIONS = 'कंपनी का नाम, दिन और समय, एजेंट की बात, या घरवालों की बात?';
 export const FILED_LINE = 'शिकायत भेज दी गई। 30 दिन में जवाब न आए तो RBI हेल्पलाइन 14448 पर बात करें।';
 export const SAVED_LINE = 'रिकॉर्ड सहेज लिया गया।';
+export const NOT_SAVED_LINE = 'ठीक है, रिकॉर्ड नहीं सहेजा।';
 const NOT_UNDERSTOOD = 'माफ़ कीजिए, समझ नहीं आया।';
 
 export type ComplaintOpts = { greet?: boolean };
@@ -154,6 +155,15 @@ function applyEditValue(d: ComplaintData, field: EditField, text: string, n: Dat
     }
   }
   return false;
+}
+
+/** The field named in any alternative, with that alternative's text. */
+function fieldIn(input: Input): { field: EditField | null; text: string } {
+  for (const a of input.alts) {
+    const field = detectField(a.transcript);
+    if (field) return { field, text: a.transcript };
+  }
+  return { field: null, text: input.text };
 }
 
 function clearField(d: ComplaintData, field: EditField): void {
@@ -348,8 +358,13 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       say: (d) => readBackText(d.slots, d.rules),
       expect: 'yesno',
       onInput: () => ({ to: 'file' }),
-      onNo: (d) => {
+      onNo: (d, input, fx) => {
         d.editTries = 0;
+        // No rule broken: "फिर भी रिकॉर्ड सहेज दूँ?" -> a plain no means do not save; "नहीं, समय गलत है" still edits.
+        if (!brokenRules(d.rules).length) {
+          if (!fieldIn(input).field) return { to: 'notSaved' };
+          return complaintFlow.states.editWhich.onInput(d, input, fx);
+        }
         return { to: 'editWhich' };
       },
       onUnclear: unclearYesNo('confirm'),
@@ -361,15 +376,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       expect: 'free',
       onInput: (d, input, fx) => {
         const n = now(fx);
-        let field: EditField | null = null;
-        let text = input.text;
-        for (const a of input.alts) {
-          field = detectField(a.transcript);
-          if (field) {
-            text = a.transcript;
-            break;
-          }
-        }
+        const { field, text } = fieldIn(input);
         if (!field) {
           // "कुछ नहीं" / "सब सही है" / "हाँ": nothing to change, ask again whether to send.
           if (/कुछ\s*नहीं|सब\s*सही|kuch\s*nahi/i.test(input.text) || parseYesNo(input.alts) === 'yes') return { to: 'confirm' };
@@ -391,6 +398,15 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
         else d.answers.push({ slot: field, text });
         return nextStep(d);
       },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    notSaved: {
+      say: () => NOT_SAVED_LINE,
+      expect: 'none',
+      onInput: () => ({ end: true }),
       onUnclear: retry,
       onSilence: 'repeat',
       onNo: null,
