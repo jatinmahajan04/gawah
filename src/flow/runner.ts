@@ -153,6 +153,8 @@ export class Runner {
     };
     this.unclearCount = 0;
     this.silenceCount = 0;
+    // A new flow tries the mic again: a past error (e.g. a short network drop) must not leave it deaf.
+    this.micBroken = false;
     this.set({
       flow: flow.name,
       screen: flow.name,
