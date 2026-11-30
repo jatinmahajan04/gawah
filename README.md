@@ -85,7 +85,7 @@ From the RBI circular of 12 August 2022 on recovery agents:
 3. No contacting family, friends or neighbours about the loan.
 4. No repeated calls (3 or more in a day). Checked only if she mentions it.
 
-Each rule is shown on the letter as broken, not broken or unsure, with her own words as the quote.
+Each rule is shown on the letter as broken, not broken or unsure; broken rules quote the words that broke them (hers, or the agent's from a recorded call).
 
 ## Project structure
 

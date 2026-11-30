@@ -1,7 +1,7 @@
 # Gawah demo script (under 3:00)
 
 Team VandeMataram. Hackathon "India Runs on Voice", theme civic services.
-The demo lender "सवेरा फाइनेंस" is made up. Every step below is done by voice; the only taps are बोलिए, the tabs, and one call play button.
+The demo lender "सवेरा फाइनेंस" is made up. Every step below is done by voice; the only taps are शुरू करें (once, when the app opens), बोलिए, the tabs, and one call play button.
 
 ## Timeline
 
@@ -25,7 +25,7 @@ The demo lender "सवेरा फाइनेंस" is made up. Every step b
 
 ### 0:20 to 1:20 The spoken complaint, live
 
-1. Open the app. The greeting plays:
+1. Open the app and tap **शुरू करें**. The greeting plays:
    **Gawah:** "नमस्ते, मैं गवाह हूँ। बताइए, क्या हुआ?"
 2. Tap **बोलिए** and say:
    **You:** "कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।"
@@ -57,7 +57,7 @@ The demo lender "सवेरा फाइनेंस" is made up. Every step b
    **Gawah:** "यह कॉल ग्राहक की ओर से गवाह द्वारा रिकॉर्ड की जा रही है।"
 3. Lender line (TTS):
    **Agent:** "पैसे नहीं दिए तो घर आकर सबके सामने बेइज़्ज़ती करेंगे।"
-4. Tap **बोलिए** if prompted, and reply:
+4. Right after the agent's line, reply within 8 seconds (the mic is already listening; there is no prompt, and you do not need to tap):
    **You:** "मैं 5 तारीख तक 2,000 रुपये दे दूँगी"
 5. **Gawah:** "आपने 5 तारीख तक 2,000 रुपये देने का वादा किया। सही है?"
    **You:** "हाँ"
@@ -102,4 +102,5 @@ The demo lender "सवेरा फाइनेंस" is made up. Every step b
 - If a wrong lender name is heard, say "नहीं" at "..., सही?" and say the name again.
 - If the read-back is wrong, say "नहीं" and correct the part it asks about. It never files without a clear "हाँ".
 - If silence times out ("मैं यहीं हूँ, जब चाहें बोलिए।"), tap **बोलिए** again.
+- If call B ends without "आपने 5 तारीख तक 2,000 रुपये देने का वादा किया। सही है?", the reply was missed (silence or unclear speech ends the call). Play call B again and reply as soon as the agent stops.
 - If the flow gets badly stuck, clear site data and restart the take; the whole script runs in under 3 minutes.
