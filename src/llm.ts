@@ -1,26 +1,41 @@
-// Optional LLM slot extraction. The key is pasted by the user in settings and kept only in
-// localStorage ('gawah:llmKey'). Any error / timeout -> {} so the rule-based parser stands.
+// Optional LLM slot extraction through any OpenAI-compatible chat completions endpoint. The URL,
+// model and key are pasted by the user in settings and kept only in localStorage.
+// Any error / timeout -> {} so the rule-based parser stands.
 import type { ParsedDateTime, Slots } from './types';
 import { ymd } from './parse/datetime';
 
-export const LLM_KEY_STORAGE = 'gawah:llmKey';
-export const LLM_MODEL = 'your-model-id';
+export const LLM_STORAGE = { key: 'gawah:llmKey', url: 'gawah:llmUrl', model: 'gawah:llmModel' } as const;
 export const LLM_TIMEOUT_MS = 4000;
-const ENDPOINT = 'https://llm.example/v1/messages';
 
-export function getLlmKey(): string | null {
+export type LlmConfig = { key: string; url: string; model: string };
+type LlmField = keyof typeof LLM_STORAGE;
+
+function read(field: LlmField): string {
   try {
-    const k = globalThis.localStorage?.getItem(LLM_KEY_STORAGE);
-    return k && k.trim() ? k.trim() : null;
+    return globalThis.localStorage?.getItem(LLM_STORAGE[field])?.trim() ?? '';
   } catch {
-    return null;
+    return '';
   }
 }
 
-export function setLlmKey(key: string | null): void {
+/** The saved config, or null unless key, URL and model are all set. */
+export function getLlmConfig(): LlmConfig | null {
+  const c = { key: read('key'), url: read('url'), model: read('model') };
+  return c.key && /^https:\/\//.test(c.url) && c.model ? c : null;
+}
+
+export function getLlmField(field: LlmField): string {
+  return read(field);
+}
+
+/** Save the given fields; null clears all three. */
+export function setLlmConfig(c: Partial<LlmConfig> | null): void {
   try {
-    if (key && key.trim()) globalThis.localStorage?.setItem(LLM_KEY_STORAGE, key.trim());
-    else globalThis.localStorage?.removeItem(LLM_KEY_STORAGE);
+    for (const field of Object.keys(LLM_STORAGE) as LlmField[]) {
+      const v = c?.[field]?.trim();
+      if (v) globalThis.localStorage?.setItem(LLM_STORAGE[field], v);
+      else globalThis.localStorage?.removeItem(LLM_STORAGE[field]);
+    }
   } catch {
     /* storage blocked: the app works without it */
   }
@@ -89,10 +104,10 @@ type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 /** Ask the LLM for slots. Never throws; {} on no key, error, bad JSON or after the timeout. */
 export async function extractSlotsLLM(
   text: string,
-  opts: { now: Date; apiKey?: string | null; timeoutMs?: number; fetchImpl?: FetchLike },
+  opts: { now: Date; config?: LlmConfig | null; timeoutMs?: number; fetchImpl?: FetchLike },
 ): Promise<Partial<Slots>> {
-  const key = opts.apiKey === undefined ? getLlmKey() : opts.apiKey;
-  if (!key || !text.trim()) return {};
+  const cfg = opts.config === undefined ? getLlmConfig() : opts.config;
+  if (!cfg || !text.trim()) return {};
   const doFetch: FetchLike | undefined = opts.fetchImpl ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : undefined);
   if (!doFetch) return {};
   const ctrl = typeof AbortController === 'function' ? new AbortController() : undefined;
@@ -105,25 +120,19 @@ export async function extractSlotsLLM(
   });
   const call = (async (): Promise<Partial<Slots>> => {
     try {
-      const res = await doFetch(ENDPOINT, {
+      const res = await doFetch(cfg.url, {
         method: 'POST',
         signal: ctrl?.signal,
-        headers: {
-          'content-type': 'application/json',
-          'x-api-key': key,
-          'x-api-version': '2023-06-01',
-          'x-browser-access': 'true',
-        },
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` },
         body: JSON.stringify({
-          model: LLM_MODEL,
+          model: cfg.model,
           max_tokens: 300,
           messages: [{ role: 'user', content: prompt(text, opts.now) }],
         }),
       });
       if (!res.ok) return {};
-      const body = (await res.json()) as { content?: { type: string; text?: string }[] };
-      const out = (body.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
-      return parseLlmSlots(out);
+      const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+      return parseLlmSlots(body.choices?.[0]?.message?.content ?? '');
     } catch {
       return {};
     }

@@ -103,7 +103,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pitch deck: [docs/dec
 
 ## Optional LLM
 
-The settings screen accepts an API key, stored only in this browser (localStorage). If set, an LLM fills in only the fields the rule-based parser missed.
+The settings screen accepts the URL, model name and API key of any OpenAI-compatible chat completions service, stored only in this browser (localStorage). If set, an LLM fills in only the fields the rule-based parser missed.
 On any error or after a 4 second timeout it falls back silently to the rule-based parser. The app works fully without it.
 
 ## Limitations

@@ -6,7 +6,7 @@ import { CALLS, DEMO_LENDER, SCENARIOS, type Scenario } from '../flow/call';
 import { HI_MONTHS } from '../parse/datetime';
 import { loadStore } from '../store';
 import { brokenRules } from '../rules';
-import { getLlmKey, setLlmKey } from '../llm';
+import { getLlmConfig, getLlmField, setLlmConfig } from '../llm';
 import { pushDebugLowConfidence, pushDebugSilence, pushDebugText } from '../speech';
 import { RuleList } from './Parts';
 import { CheckIcon, DocIcon, GawahMark, MicIcon, MoonIcon, PhoneIcon, PlayIcon, SunIcon } from './Icons';
@@ -202,7 +202,9 @@ export function CallScreen({ call, active, onBack }: { call: CallView; active: b
 // ---------- settings ----------
 
 export function SettingsScreen({ onReset }: { onReset: () => void }) {
-  const [key, setKey] = useState(() => getLlmKey() ?? '');
+  const [url, setUrl] = useState(() => getLlmField('url'));
+  const [model, setModel] = useState(() => getLlmField('model'));
+  const [key, setKey] = useState(() => getLlmField('key'));
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -210,7 +212,33 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
     <div className="settings">
       <section className="panel">
         <h2 className="section-title">AI मदद (वैकल्पिक)</h2>
-        <p className="panel__hint">API key डालें। यह सिर्फ़ इसी फ़ोन में रहती है। इसके बिना भी ऐप पूरा चलता है।</p>
+        <p className="panel__hint">
+          किसी OpenAI-compatible सेवा का URL, मॉडल और API key डालें। ये सिर्फ़ इसी फ़ोन में रहते हैं। इसके बिना भी ऐप पूरा चलता है।
+        </p>
+        <input
+          className="field"
+          type="url"
+          autoComplete="off"
+          placeholder="https://.../v1/chat/completions"
+          value={url}
+          data-testid="settings-url"
+          onChange={(e) => {
+            setUrl(e.target.value);
+            setSaved(false);
+          }}
+        />
+        <input
+          className="field"
+          type="text"
+          autoComplete="off"
+          placeholder="Model"
+          value={model}
+          data-testid="settings-model"
+          onChange={(e) => {
+            setModel(e.target.value);
+            setSaved(false);
+          }}
+        />
         <input
           className="field"
           type="password"
@@ -229,7 +257,7 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
             className="big-btn"
             data-testid="settings-save"
             onClick={() => {
-              setLlmKey(key);
+              setLlmConfig({ url, model, key });
               setSaved(true);
             }}
           >
@@ -239,7 +267,9 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
             type="button"
             className="big-btn big-btn--ghost"
             onClick={() => {
-              setLlmKey(null);
+              setLlmConfig(null);
+              setUrl('');
+              setModel('');
               setKey('');
               setSaved(true);
             }}
@@ -247,7 +277,7 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
             हटाएँ
           </button>
         </div>
-        {saved && <p className="panel__ok">{getLlmKey() ? 'Key सहेज ली गई।' : 'Key हटा दी गई।'}</p>}
+        {saved && <p className="panel__ok">{getLlmConfig() ? 'सहेज लिया गया।' : getLlmField('key') ? 'URL (https) और मॉडल भी डालें।' : 'हटा दिया गया।'}</p>}
       </section>
 
       <section className="panel">
