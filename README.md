@@ -21,6 +21,16 @@ She never types and never reads. Every step works by voice, with large tap butto
 
 ## How to run
 
+With Docker (one command):
+
+```sh
+docker compose up --build
+```
+
+Then open http://localhost:3000 in Chrome and allow the microphone. No keys and no `.env` file are needed.
+
+Without Docker (Node 22 or newer):
+
 ```sh
 npm install
 npm run dev
