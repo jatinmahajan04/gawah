@@ -1,5 +1,6 @@
 // Types shared by the flow state machines and the runner. React-free.
-import type { Alternative, CallLine, Complaint, ListenResult, Period, RuleResult, Slots } from '../types';
+import type { Alternative, CallLine, Complaint, ListenResult, RuleResult, Slots } from '../types';
+import type { PeriodAnswer } from '../parse/datetime';
 
 export type Voice = 'gawah' | 'lender';
 export type FlowName = 'complaint' | 'call' | 'ask';
@@ -15,7 +16,7 @@ export type Input = {
   /** Best transcript (alts[0]), '' for say-only states. */
   text: string;
   yn?: 'yes' | 'no';
-  period?: Period;
+  period?: PeriodAnswer;
 };
 
 /** Where to go next. `prefix` is said before the target state's own line (e.g. "हाँ या नहीं में बताइए।"). */

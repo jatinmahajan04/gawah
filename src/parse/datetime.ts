@@ -30,7 +30,9 @@ function wordMap<T>(entries: [string, T][]): Map<string, T> {
   return m;
 }
 
-type Part = 'morning' | 'noon' | 'evening' | 'night';
+export type Part = 'morning' | 'noon' | 'evening' | 'night';
+/** Answer to "सुबह या रात?": a part of day ("रात"), or am / pm. */
+export type PeriodAnswer = Period | Part;
 // Note: "सवेरा" (the demo lender's name) is deliberately not a part-of-day word; "सवेरे" is.
 const PARTS = wordMap<Part>([
   ['सुबह|सुबहा|सुभा|सवेरे|प्रातः|subah|subha|subhah|morning|savere', 'morning'],
@@ -315,24 +317,25 @@ export function parseDateTime(text: string, opts: { now: Date; mode: DateMode })
   return out;
 }
 
-/** Answer to "सुबह या रात?". */
-export function parsePeriodAnswer(text: string): Period | null {
+/** Answer to "सुबह या रात?". A part-of-day word is kept as is, so "रात" + 2 बजे is 2 am, as when said inline. */
+export function parsePeriodAnswer(text: string): PeriodAnswer | null {
   const toks = tokenize(text);
   for (let i = 0; i < toks.length; i++) {
     if (NEG.has(toks[i + 1]?.norm ?? '')) continue;
     const part = PARTS.get(toks[i].norm);
-    if (part) return part === 'morning' ? 'am' : 'pm';
+    if (part) return part;
     const p = readPeriod(toks, i);
     if (p) return p.p;
   }
   return null;
 }
 
-/** Turn a raw 1-12 hour into 24h using the answered period. */
-export function applyPeriod(dt: ParsedDateTime, p: Period): ParsedDateTime {
+/** Turn a raw 1-12 hour into 24h using the answered period (a part of day resolves as when said inline). */
+export function applyPeriod(dt: ParsedDateTime, p: PeriodAnswer): ParsedDateTime {
   if (dt.hour === undefined || dt.ampmKnown) return { ...dt };
   const h = dt.hour;
-  const hour = p === 'am' ? h % 12 : h === 12 ? 12 : h < 12 ? h + 12 : h;
+  const hour =
+    p === 'am' ? h % 12 : p === 'pm' ? (h === 12 ? 12 : h < 12 ? h + 12 : h) : h >= 1 && h <= 12 ? partTo24(p, h) : h;
   return { ...dt, hour, ampmKnown: true };
 }
 

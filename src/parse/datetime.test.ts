@@ -135,14 +135,15 @@ describe('parseDateTime: times', () => {
 
 describe('period helpers', () => {
   it('parsePeriodAnswer', () => {
-    expect(parsePeriodAnswer('सुबह')).toBe('am');
-    expect(parsePeriodAnswer('रात')).toBe('pm');
-    expect(parsePeriodAnswer('रात को')).toBe('pm');
-    expect(parsePeriodAnswer('शाम')).toBe('pm');
-    expect(parsePeriodAnswer('दोपहर')).toBe('pm');
-    expect(parsePeriodAnswer('raat')).toBe('pm');
-    expect(parsePeriodAnswer('morning')).toBe('am');
-    expect(parsePeriodAnswer('सुबह नहीं, रात')).toBe('pm');
+    expect(parsePeriodAnswer('सुबह')).toBe('morning');
+    expect(parsePeriodAnswer('रात')).toBe('night');
+    expect(parsePeriodAnswer('रात को')).toBe('night');
+    expect(parsePeriodAnswer('शाम')).toBe('evening');
+    expect(parsePeriodAnswer('दोपहर')).toBe('noon');
+    expect(parsePeriodAnswer('raat')).toBe('night');
+    expect(parsePeriodAnswer('morning')).toBe('morning');
+    expect(parsePeriodAnswer('सुबह नहीं, रात')).toBe('night');
+    expect(parsePeriodAnswer('pm')).toBe('pm');
     expect(parsePeriodAnswer('पता नहीं')).toBeNull();
   });
 
@@ -151,6 +152,17 @@ describe('period helpers', () => {
     expect(applyPeriod(dt, 'pm')).toMatchObject({ hour: 22, ampmKnown: true, date: '2026-11-27' });
     expect(applyPeriod(dt, 'am')).toMatchObject({ hour: 10, ampmKnown: true });
     expect(applyPeriod({ hour: 12, ampmKnown: false, text: '12 बजे' }, 'am').hour).toBe(0);
+  });
+
+  it('applyPeriod with a part of day matches the same words said inline', () => {
+    const dt = past('कल 2 बजे')!;
+    expect(applyPeriod(dt, 'night').hour).toBe(past('कल रात 2 बजे')!.hour);
+    expect(applyPeriod(dt, 'night')).toMatchObject({ hour: 2, ampmKnown: true });
+    expect(formatDateTimeHi(applyPeriod(dt, 'night'))).toBe('28 नवंबर रात 2 बजे');
+    expect(applyPeriod(past('परसों 10 बजे')!, 'night').hour).toBe(22);
+    expect(applyPeriod(dt, 'noon').hour).toBe(14);
+    expect(applyPeriod(dt, 'morning').hour).toBe(2);
+    expect(applyPeriod({ hour: 7, ampmKnown: false, text: '7 बजे' }, 'evening').hour).toBe(19);
   });
 
   it('mergeDateTime: b fills in and overrides parts of a', () => {

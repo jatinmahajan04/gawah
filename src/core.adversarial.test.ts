@@ -74,9 +74,9 @@ describe('datetime variants', () => {
     expect(d?.hour).toBeUndefined();
   });
   it('period answers with postpositions and corrections', () => {
-    expect(parsePeriodAnswer('रात को')).toBe('pm');
-    expect(parsePeriodAnswer('सुबह के')).toBe('am');
-    expect(parsePeriodAnswer('सुबह नहीं, रात')).toBe('pm');
+    expect(parsePeriodAnswer('रात को')).toBe('night');
+    expect(parsePeriodAnswer('सुबह के')).toBe('morning');
+    expect(parsePeriodAnswer('सुबह नहीं, रात')).toBe('night');
     expect(parsePeriodAnswer('पता नहीं')).toBeNull();
   });
 });
