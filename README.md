@@ -99,7 +99,7 @@ Each rule is shown on the letter as broken, not broken or unsure; broken rules q
 | `src/flow/` | Voice flows (complaint, call, ask) as state tables and the runner that handles retries, silence and interrupts |
 | `src/llm.ts` | Optional LLM slot extraction |
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pitch deck: [docs/deck.pdf](docs/deck.pdf). Demo walkthrough: [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pitch deck: [docs/deck.pdf](docs/deck.pdf).
 
 ## Optional LLM
 
