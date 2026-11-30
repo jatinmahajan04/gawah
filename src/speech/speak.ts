@@ -16,10 +16,17 @@ export function isSynthesisSupported(): boolean {
   );
 }
 
-/** Generous upper bound on how long speaking `text` can take. */
+/** Expected upper bound on how long speaking `text` takes; after it, speak() waits only while the engine still speaks. */
 export function safetyTimeoutMs(text: string): number {
   return 1200 + 90 * text.length;
 }
+
+/** Never wait longer than this, even if the engine still reports speaking (it can get stuck). */
+export function hardCapMs(text: string): number {
+  return 2 * (1200 + 120 * text.length);
+}
+
+const POLL_MS = 250;
 
 let voicesPromise: Promise<SpeechSynthesisVoice[]> | undefined;
 
@@ -94,6 +101,7 @@ export function speak(text: string, opts: SpeakOptions = {}): Promise<void> {
 
   return new Promise<void>((resolve) => {
     let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = () => {
       if (done) return;
       done = true;
@@ -102,10 +110,34 @@ export function speak(text: string, opts: SpeakOptions = {}): Promise<void> {
       resolve();
     };
     pending = finish;
-    const limit = isDebugMode() ? Math.min(safetyTimeoutMs(text), DEBUG_MAX_MS) : safetyTimeoutMs(text);
-    const timer = setTimeout(finish, limit);
+    if (isDebugMode() || !isSynthesisSupported()) {
+      timer = setTimeout(finish, isDebugMode() ? Math.min(safetyTimeoutMs(text), DEBUG_MAX_MS) : safetyTimeoutMs(text));
+      if (!isSynthesisSupported()) return; // safety timer resolves
+    }
 
-    if (!isSynthesisSupported()) return; // safety timer resolves
+    /**
+     * Safety net for a missing onend. Starts once the utterances are queued (not during the voice wait), and
+     * past the estimate keeps waiting while the engine still speaks, so the mic never opens on her own voice.
+     */
+    const startSafetyTimer = () => {
+      if (done || isDebugMode()) return;
+      const started = Date.now();
+      const check = () => {
+        if (done) return;
+        const synth = window.speechSynthesis;
+        if (!(synth.speaking || synth.pending)) return finish();
+        if (Date.now() - started >= hardCapMs(text)) {
+          try {
+            synth.cancel();
+          } catch {
+            /* ignore */
+          }
+          return finish();
+        }
+        timer = setTimeout(check, POLL_MS);
+      };
+      timer = setTimeout(check, safetyTimeoutMs(text));
+    };
 
     void loadVoices().then((voices) => {
       if (done) return;
@@ -131,6 +163,7 @@ export function speak(text: string, opts: SpeakOptions = {}): Promise<void> {
           if (i === chunks.length - 1) u.onend = finish;
           synth.speak(u);
         });
+        startSafetyTimer();
       } catch {
         finish();
       }
