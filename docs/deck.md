@@ -41,6 +41,7 @@ style: |
   .box { flex: 1; background: #1A2A4A; border: 2px solid #E8772E; border-radius: 14px; padding: 14px 10px; text-align: center; font-weight: 700; font-size: 28px; }
   .arrow { color: #E8772E; font-size: 36px; font-weight: 800; }
   .small { font-size: 28px; }
+  .top { align-items: start; }
   .small li { margin-bottom: 6px; }
 ---
 
@@ -195,7 +196,7 @@ Without voice there is no complaint: **she cannot type it, and she should not ha
 
 # What it depends on
 
-<div class="cols3 small">
+<div class="cols3 small top">
 <div class="card">
 <h2>Prototype</h2>
 
@@ -216,10 +217,10 @@ Without voice there is no complaint: **she cannot type it, and she should not ha
 <div class="card">
 <h2>If costly or down</h2>
 
-- Rules run on the phone, no AI model needed
-- Swap to open-source speech models we host
-- Big हाँ / नहीं buttons if speech fails
-- Report after the call by voice
+- Rules run on the phone, no AI needed
+- Swap to self-hosted speech models
+- Tap हाँ / नहीं if speech fails
+- Report after the call
 
 </div>
 </div>
