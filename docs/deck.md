@@ -195,21 +195,31 @@ Without voice there is no complaint: **she cannot type it, and she should not ha
 
 # What it depends on
 
-<div class="cols">
+<div class="cols3 small">
 <div class="card">
 <h2>Prototype</h2>
 
-- Browser speech API (recognition and speech)
-- Runs in Chrome, data stays on the device
+- Browser speech API
+- Runs in Chrome
+- Data stays on the phone
 
 </div>
 <div class="card accent">
 <h2>For launch</h2>
 
 - Indian-language speech models
-- Telephony provider for call forwarding
-- Lender grievance channels and the RBI complaint route
-- Field partner: SHG federation or borrower helpline
+- Telephony for call forwarding
+- Lender and RBI complaint routes
+- SHG or helpline partner
+
+</div>
+<div class="card">
+<h2>If costly or down</h2>
+
+- Rules run on the phone, no AI model needed
+- Swap to open-source speech models we host
+- Big हाँ / नहीं buttons if speech fails
+- Report after the call by voice
 
 </div>
 </div>
@@ -220,7 +230,7 @@ Without voice there is no complaint: **she cannot type it, and she should not ha
 
 # Launch plan
 
-Three-month pilot · **500 borrowers** · **one district** · through a local partner
+Three-month pilot · **500 borrowers** · **one district** · first users through a local partner's SHG meetings
 
 <div class="card accent mt mb">
 <span class="tag">MAIN TARGET</span><br>
@@ -254,6 +264,7 @@ Calls after 7 pm and threat calls to pilot borrowers <strong>fall by half</stron
 - Move to Indian-language speech models
 - Sign a field partner and a telephony provider
 - Connect lender grievance channels
+- Grow district by district through SHG federations and helplines
 
 </div>
 </div>
