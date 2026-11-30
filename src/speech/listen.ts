@@ -46,7 +46,10 @@ export function listen(opts: ListenOptions = {}): ListenHandle {
   let settle!: (r: ListenResult) => void;
   const result = new Promise<ListenResult>((resolve) => (settle = resolve));
   let done = false;
+  let heardSpeech = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Sound was heard but nothing usable came back (noise): an empty speech result, which the runner treats as unclear. */
+  const NOISE: ListenResult = { kind: 'speech', alternatives: [] };
 
   let rec: WebSpeechRecognition;
   try {
@@ -82,16 +85,17 @@ export function listen(opts: ListenOptions = {}): ListenHandle {
       for (let j = 0; j < res.length; j++) raw.push({ transcript: res[j].transcript, confidence: res[j].confidence });
     }
     const alternatives = normalizeAlternatives(raw);
-    finish(alternatives.length ? { kind: 'speech', alternatives } : { kind: 'silence' }, true);
+    finish(alternatives.length ? { kind: 'speech', alternatives } : NOISE, true);
   };
   rec.onerror = (ev) => {
     if (ev.error === 'no-speech') finish({ kind: 'silence' }, false);
     else if (ev.error === 'aborted') finish({ kind: 'aborted' }, false);
     else finish({ kind: 'error', error: ev.error || 'unknown' }, false);
   };
-  // Ended without a result or error: nothing usable was heard.
-  rec.onend = () => finish({ kind: 'silence' }, false);
+  // Ended without a result or error: noise if speech had started, otherwise nothing was heard.
+  rec.onend = () => finish(heardSpeech ? NOISE : { kind: 'silence' }, false);
   rec.onspeechstart = () => {
+    heardSpeech = true;
     clearTimeout(timer);
     timer = setTimeout(() => finish({ kind: 'silence' }, true), MAX_UTTERANCE_MS);
   };

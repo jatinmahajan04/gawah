@@ -9,7 +9,7 @@ import {
   pushDebugText,
 } from './input';
 import { listen, normalizeAlternatives } from './listen';
-import { chunkText, speak } from './speak';
+import { chunkText, hardCapMs, safetyTimeoutMs, speak } from './speak';
 
 function stubWindow(search: string, extra: Record<string, unknown> = {}) {
   vi.stubGlobal('window', { location: { search }, ...extra });
@@ -179,6 +179,21 @@ describe('listen', () => {
     expect(inst[2].onend).toBeNull();
   });
 
+  it('noise (speech started, then end with no result) and an empty result are unclear, not silence', async () => {
+    const inst: FakeRec[] = [];
+    stubWindow('', { SpeechRecognition: makeFakeRec(inst) });
+    const a = listen();
+    inst[0].onspeechstart!();
+    inst[0].onend!();
+    expect(await a.result).toEqual({ kind: 'speech', alternatives: [] });
+    const b = listen();
+    inst[1].onresult!(resultEvent([[' ', 0.9]]));
+    expect(await b.result).toEqual({ kind: 'speech', alternatives: [] });
+    const c = listen();
+    inst[2].onend!();
+    expect(await c.result).toEqual({ kind: 'silence' });
+  });
+
   it('times out to silence', async () => {
     vi.useFakeTimers();
     const inst: FakeRec[] = [];
@@ -205,6 +220,55 @@ describe('speak', () => {
     const p = speak('यह एक लंबा वाक्य है।'.repeat(10));
     await vi.advanceTimersByTimeAsync(50);
     await expect(p).resolves.toBeUndefined();
+  });
+
+  it('past the estimate it waits while the engine still speaks, and never past the hard cap', async () => {
+    vi.useFakeTimers();
+    const text = 'आपने 2 शिकायतें भेजी हैं।';
+    const synth = {
+      speaking: false,
+      pending: false,
+      cancelled: 0,
+      utterances: [] as { onend: (() => void) | null }[],
+      getVoices: () => [{ lang: 'hi-IN' }],
+      speak(u: { onend: (() => void) | null }) {
+        this.utterances.push(u);
+        this.speaking = true;
+      },
+      cancel() {
+        this.cancelled++;
+        this.speaking = false;
+      },
+    };
+    class Utterance {
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+    stubWindow('', { speechSynthesis: synth, SpeechSynthesisUtterance: Utterance });
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
+
+    // onend lost, engine still speaking past the estimate: keeps waiting; resolves once it stops.
+    let resolved = false;
+    void speak(text).then(() => (resolved = true));
+    await vi.advanceTimersByTimeAsync(safetyTimeoutMs(text) + 1000);
+    expect(resolved).toBe(false);
+    synth.speaking = false;
+    await vi.advanceTimersByTimeAsync(250);
+    expect(resolved).toBe(true);
+    expect(synth.cancelled).toBe(1); // only the cancel at the start of speak()
+
+    // Engine stuck "speaking": the hard cap resolves and stops the speech.
+    resolved = false;
+    void speak(text).then(() => (resolved = true));
+    await vi.advanceTimersByTimeAsync(hardCapMs(text) - 500);
+    expect(resolved).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(resolved).toBe(true);
+    expect(synth.speaking).toBe(false);
   });
 
   it('chunks long text on । and .', () => {
