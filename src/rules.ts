@@ -1,13 +1,28 @@
-// The four RBI recovery-agent rules (RBI circular of 12 Aug 2022 on recovery agents).
-import type { RuleId, RuleInput, RuleResult } from './types';
+// The four RBI recovery-conduct rules. The calling-hours window depends on the loan: microfinance loans follow
+// the RBI microfinance directions (9 am to 6 pm); other loans follow the 12 Aug 2022 recovery-agent circular
+// (8 am to 7 pm), which itself excludes microfinance loans.
+import type { LoanType, RuleId, RuleInput, RuleResult } from './types';
 import { formatDateTimeHi } from './parse/datetime';
 import { findFamily, findThreat } from './parse/slots';
 
-export const RULE_TEXT: Record<RuleId, { hi: string; en: string }> = {
-  1: {
+/** Allowed calling window in minutes from midnight, both ends allowed, per rulebook. */
+export const CALL_HOURS: Record<LoanType, { from: number; to: number; hi: string; en: string }> = {
+  microfinance: {
+    from: 9 * 60,
+    to: 18 * 60,
+    hi: 'सुबह 9 बजे से पहले या शाम 6 बजे के बाद फ़ोन नहीं',
+    en: 'No calls before 9:00 am or after 6:00 pm (microfinance loans)',
+  },
+  other: {
+    from: 8 * 60,
+    to: 19 * 60,
     hi: 'सुबह 8 बजे से पहले या शाम 7 बजे के बाद फ़ोन नहीं',
     en: 'No calls before 8:00 am or after 7:00 pm',
   },
+};
+
+export const RULE_TEXT: Record<RuleId, { hi: string; en: string }> = {
+  1: { hi: CALL_HOURS.microfinance.hi, en: CALL_HOURS.microfinance.en },
   2: {
     hi: 'धमकी, गाली या बेइज़्ज़ती नहीं',
     en: 'No threats, abuse, intimidation or public humiliation',
@@ -22,27 +37,28 @@ export const RULE_TEXT: Record<RuleId, { hi: string; en: string }> = {
   },
 };
 
-const result = (id: RuleId, status: RuleResult['status'], evidence = ''): RuleResult => ({
-  id,
-  status,
-  evidence,
-  titleHi: RULE_TEXT[id].hi,
-  titleEn: RULE_TEXT[id].en,
-});
+const result = (
+  id: RuleId,
+  status: RuleResult['status'],
+  evidence = '',
+  text: { hi: string; en: string } = RULE_TEXT[id],
+): RuleResult => ({ id, status, evidence, titleHi: text.hi, titleEn: text.en });
 
 /** Always 4 results, ids 1..4. */
 export function checkRules(input: RuleInput): RuleResult[] {
   const transcript = String(input?.transcript ?? '');
   const agentSaid = String(input?.agentSaid ?? '');
 
-  // 1. Calling hours 08:00 to 19:00 (both ends allowed).
+  // 1. Calling hours, by rulebook (both ends allowed).
+  const hours = CALL_HOURS[input?.loanType ?? 'microfinance'];
   const dt = input?.datetime;
   let r1: RuleResult;
   if (!dt || typeof dt.hour !== 'number' || !dt.ampmKnown) {
-    r1 = result(1, 'unsure');
+    r1 = result(1, 'unsure', '', hours);
   } else {
     const mins = dt.hour * 60 + (dt.minute ?? 0);
-    r1 = result(1, mins < 8 * 60 || mins > 19 * 60 ? 'fail' : 'pass', dt.text || formatDateTimeHi(dt));
+    const late = mins < hours.from || mins > hours.to;
+    r1 = result(1, late ? 'fail' : 'pass', dt.text || formatDateTimeHi(dt), hours);
   }
 
   // 2. Threats / abuse / humiliation.

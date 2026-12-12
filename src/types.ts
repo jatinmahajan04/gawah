@@ -28,6 +28,13 @@ export type ParsedDateTime = {
   text: string;
 };
 
+/**
+ * Which RBI rulebook applies. Microfinance loans (the default for Gawah's users) follow the microfinance
+ * directions: no recovery calls before 9 am or after 6 pm. Other loans follow the 12 Aug 2022 recovery-agent
+ * circular: 8 am to 7 pm.
+ */
+export type LoanType = 'microfinance' | 'other';
+
 /** Fields of a complaint, as filled from speech. undefined = not yet known. */
 export type Slots = {
   lender?: string;
@@ -40,6 +47,8 @@ export type Slots = {
   familyEvidence?: string;
   /** Number of calls that day; optional and never asked. */
   callCount?: number;
+  /** Set only when she names the kind of loan; undefined means microfinance. */
+  loanType?: LoanType;
 };
 
 /** Required slots in the order the flow asks for them. */
@@ -63,6 +72,7 @@ export type RuleInput = {
   familyContacted?: boolean;
   familyEvidence?: string;
   callCount?: number;
+  loanType?: LoanType;
   /** Full raw text (all her utterances, or the call transcript) for keyword scanning. */
   transcript: string;
 };

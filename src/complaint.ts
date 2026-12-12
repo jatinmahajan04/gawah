@@ -1,5 +1,5 @@
 // Read-back text, reference numbers and the bilingual complaint letter.
-import type { CallLine, Complaint, ComplaintStatus, RuleResult, Slots } from './types';
+import type { CallLine, Complaint, ComplaintStatus, LoanType, RuleResult, Slots } from './types';
 import { brokenRules } from './rules';
 import { EN_MONTHS, HI_MONTHS, formatDateTimeEn, formatDateTimeHi, ymd } from './parse/datetime';
 import { numberToHindiWord } from './parse/numbers';
@@ -50,9 +50,17 @@ export function makeRef(now: Date, seq: number): string {
   return `GW-${ymd(now).replace(/-/g, '')}-${String(n).padStart(3, '0')}`;
 }
 
-const CIRCULAR_EN =
-  'RBI circular dated 12 August 2022, "Outsourcing of Financial Services - Responsibilities of regulated entities employing Recovery Agents"';
-const CIRCULAR_HI = 'भारतीय रिज़र्व बैंक (RBI) का 12 अगस्त 2022 का रिकवरी एजेंटों से जुड़ा परिपत्र';
+// The rules that apply, by loan type (the 12 Aug 2022 circular excludes microfinance loans).
+const RULEBOOK: Record<LoanType, { en: string; hi: string }> = {
+  microfinance: {
+    en: 'RBI rules on the conduct of recovery for microfinance loans (Regulatory Framework for Microfinance Loans, 2022, as carried into the RBI Responsible Business Conduct Directions, 2025)',
+    hi: 'माइक्रोफाइनेंस लोन की वसूली से जुड़े भारतीय रिज़र्व बैंक (RBI) के नियम',
+  },
+  other: {
+    en: 'RBI circular dated 12 August 2022, "Outsourcing of Financial Services - Responsibilities of regulated entities employing Recovery Agents"',
+    hi: 'भारतीय रिज़र्व बैंक (RBI) का 12 अगस्त 2022 का रिकवरी एजेंटों से जुड़ा परिपत्र',
+  },
+};
 export const DEMO_FOOTER = 'Demo prototype: this complaint was not actually sent.';
 
 const SPEAKER_HI: Record<CallLine['speaker'], string> = { gawah: 'गवाह', lender: 'एजेंट', borrower: 'मैं' };
@@ -136,16 +144,17 @@ export function buildComplaint(args: BuildArgs): Complaint {
     '',
   ];
 
+  const book = RULEBOOK[slots.loanType ?? 'microfinance'];
   if (broken.length) {
-    hi.push(`टूटे हुए नियम (${CIRCULAR_HI} के अनुसार):`);
-    en.push(`Rules broken (under the ${CIRCULAR_EN}):`);
+    hi.push(`टूटे हुए नियम (${book.hi} के अनुसार):`);
+    en.push(`Rules broken (under the ${book.en}):`);
     broken.forEach((r, i) => {
       hi.push(`${i + 1}. ${r.titleHi}${r.evidence ? ` - सबूत: "${r.evidence}"` : ''}`);
       en.push(`${i + 1}. ${r.titleEn}${r.evidence ? ` - evidence: "${r.evidence}"` : ''}`);
     });
   } else {
-    hi.push(`इस रिकॉर्ड में ${CIRCULAR_HI} का कोई नियम टूटा हुआ नहीं दिखा।`);
-    en.push(`No breach of the ${CIRCULAR_EN} was found in this record.`);
+    hi.push(`इस रिकॉर्ड में ${book.hi} का कोई नियम टूटा हुआ नहीं दिखा।`);
+    en.push(`No breach of the ${book.en} was found in this record.`);
   }
 
   if (lines.length) {

@@ -1,5 +1,5 @@
 // Slot filling for a spoken complaint, plus keyword finders shared with rules.ts.
-import type { RequiredSlot, Slots } from '../types';
+import type { LoanType, RequiredSlot, Slots } from '../types';
 import { normalizeHi, parseNumberAt, tokenize } from './numbers';
 import { isDateTimeWord, parseDateTime } from './datetime';
 import { parseYesNo } from './yesno';
@@ -286,6 +286,16 @@ export function findCallCount(text: string): number | undefined {
 // ---------- public slot API ----------
 
 /** Everything found in one complaint utterance. */
+// Products outside microfinance switch the calling-hours rulebook; everything else stays microfinance.
+const OTHER_LOAN = toPhrases(
+  'क्रेडिट कार्ड|credit card|पर्सनल लोन|personal loan|होम लोन|home loan|घर का लोन|गोल्ड लोन|gold loan|सोने पर लोन|' +
+    'कार लोन|car loan|गाड़ी का लोन|बाइक लोन|bike loan|बाइक का लोन|एजुकेशन लोन|education loan|मोबाइल का लोन|mobile loan',
+);
+
+export function findLoanType(text: string): LoanType | undefined {
+  return findInClauses(String(text ?? ''), OTHER_LOAN) ? 'other' : undefined;
+}
+
 export function extractSlots(text: string, opts: { now: Date }): Slots {
   const s = String(text ?? '');
   const out: Slots = {};
@@ -302,6 +312,8 @@ export function extractSlots(text: string, opts: { now: Date }): Slots {
   }
   const count = findCallCount(s);
   if (count !== undefined) out.callCount = count;
+  const loanType = findLoanType(s);
+  if (loanType) out.loanType = loanType;
   return out;
 }
 

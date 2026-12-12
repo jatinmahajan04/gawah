@@ -146,11 +146,17 @@ describe('slots, rules and read-back', () => {
       'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने धमकी दी और आपके भाई को फ़ोन किया। यह RBI के तीन नियमों के ख़िलाफ़ है। भेज दूँ?',
     );
   });
-  it('19:00 passes, 19:01 and सुबह 7:30 fail rule 1', () => {
-    expect(statuses('कल शाम सात बजे ईएमआई के लिए फोन आया')[0]).toBe('pass');
-    expect(statuses('कल शाम 7:01 बजे फोन आया')[0]).toBe('fail');
+  it('microfinance: 18:00 passes, शाम सात बजे and सुबह 7:30 fail rule 1', () => {
+    expect(statuses('कल शाम छह बजे ईएमआई के लिए फोन आया')[0]).toBe('pass');
+    expect(statuses('कल शाम सात बजे ईएमआई के लिए फोन आया')[0]).toBe('fail');
+    expect(statuses('कल शाम 6:01 बजे फोन आया')[0]).toBe('fail');
     expect(statuses('सुबह 7:30 फोन आया')[0]).toBe('fail');
     expect(statuses('रात 12 बजे फोन आया')[0]).toBe('fail');
+  });
+  it('a credit card or personal loan switches to the 8 am to 7 pm rulebook', () => {
+    expect(statuses('क्रेडिट कार्ड वाले ने कल शाम 6:30 बजे फोन किया')[0]).toBe('pass');
+    expect(statuses('पर्सनल लोन के लिए कल शाम 7:01 बजे फोन आया')[0]).toBe('fail');
+    expect(statuses('ग्रुप लोन वाले ने कल शाम 6:30 बजे फोन किया')[0]).toBe('fail');
   });
   it('a denied threat ("कोई धमकी नहीं दी", "गाली नहीं दी") does not break rule 2', () => {
     expect(statuses('उसने कोई धमकी नहीं दी, बस पैसे मांगे')[1]).toBe('pass');

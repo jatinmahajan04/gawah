@@ -40,7 +40,7 @@ export function callRules(lenderText: string, dt: ParsedDateTime): RuleResult[] 
 }
 
 const RULE_SHORT: Record<number, (dt: ParsedDateTime) => string> = {
-  1: (dt) => ((dt.hour ?? 12) < 8 ? 'सुबह 8 बजे से पहले फ़ोन' : 'शाम 7 बजे के बाद फ़ोन'),
+  1: (dt) => ((dt.hour ?? 12) < 12 ? 'सुबह 9 बजे से पहले फ़ोन' : 'शाम 6 बजे के बाद फ़ोन'),
   2: () => 'धमकी और बेइज़्ज़ती की बात',
   3: () => 'घरवालों को बताने की धमकी',
   4: () => 'बार-बार फ़ोन',
@@ -48,7 +48,7 @@ const RULE_SHORT: Record<number, (dt: ParsedDateTime) => string> = {
 
 const joinHi = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} और ${xs[xs.length - 1]}`);
 
-/** "इस कॉल में RBI के दो नियम टूटे: शाम 7 बजे के बाद फ़ोन और धमकी और बेइज़्ज़ती की बात।" */
+/** "इस कॉल में RBI के दो नियम टूटे: शाम 6 बजे के बाद फ़ोन और धमकी और बेइज़्ज़ती की बात।" */
 export function callSummaryHi(rules: RuleResult[], dt: ParsedDateTime): string {
   const broken = brokenRules(rules);
   const what = joinHi(broken.map((r) => RULE_SHORT[r.id](dt)));

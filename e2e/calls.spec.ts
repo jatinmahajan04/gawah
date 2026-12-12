@@ -35,7 +35,7 @@ test('call B (9:15 pm, humiliation threat) breaks rules 1 and 2; हाँ files
   expect(await ruleStatuses(call)).toMatchObject({ 1: 'fail', 2: 'fail', 3: 'pass' });
   const offer = (await gawahLines(page)).at(-1)!;
   expect(offer).toContain('इस कॉल में RBI के दो नियम टूटे');
-  expect(offer).toContain('शाम 7 बजे के बाद फ़ोन');
+  expect(offer).toContain('शाम 6 बजे के बाद फ़ोन');
   expect(offer).toContain('धमकी और बेइज़्ज़ती की बात');
   expect(offer).not.toContain('घरवालों');
   expect(offer).toContain('शिकायत भेज दूँ?');

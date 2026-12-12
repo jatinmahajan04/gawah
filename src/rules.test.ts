@@ -17,17 +17,35 @@ describe('checkRules shape', () => {
 });
 
 describe('rule 1: calling hours', () => {
+  // Microfinance (the default): 9 am to 6 pm.
+  it.each([
+    [8, 59, 'fail'],
+    [9, 0, 'pass'],
+    [11, 0, 'pass'],
+    [14, 0, 'pass'],
+    [18, 0, 'pass'],
+    [18, 1, 'fail'],
+    [18, 30, 'fail'],
+    [21, 15, 'fail'],
+    [0, 30, 'fail'],
+  ])('microfinance %d:%d -> %s', (h, m, expected) => {
+    expect(checkRules({ datetime: at(h, m), transcript: '' })[0].status).toBe(expected);
+  });
+
+  // Other loans (12 Aug 2022 circular): 8 am to 7 pm.
   it.each([
     [7, 59, 'fail'],
     [8, 0, 'pass'],
-    [11, 0, 'pass'],
-    [14, 0, 'pass'],
+    [18, 30, 'pass'],
     [19, 0, 'pass'],
     [19, 1, 'fail'],
-    [21, 15, 'fail'],
-    [0, 30, 'fail'],
-  ])('%d:%d -> %s', (h, m, expected) => {
-    expect(checkRules({ datetime: at(h, m), transcript: '' })[0].status).toBe(expected);
+  ])('other loan %d:%d -> %s', (h, m, expected) => {
+    expect(checkRules({ datetime: at(h, m), transcript: '', loanType: 'other' })[0].status).toBe(expected);
+  });
+
+  it('names the rulebook window in the rule title', () => {
+    expect(checkRules({ datetime: at(20, 0), transcript: '' })[0].titleHi).toContain('शाम 6 बजे');
+    expect(checkRules({ datetime: at(20, 0), transcript: '', loanType: 'other' })[0].titleHi).toContain('शाम 7 बजे');
   });
 
   it('unsure when am/pm unknown or no hour', () => {

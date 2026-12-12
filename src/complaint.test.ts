@@ -89,11 +89,11 @@ describe('buildComplaint', () => {
       expect(letter).toContain('मेरे भाई को भी फ़ोन किया');
       expect(letter).toContain('Demo prototype: this complaint was not actually sent.');
     }
-    expect(c.letterHi).toContain('12 अगस्त 2022');
+    expect(c.letterHi).toContain('माइक्रोफाइनेंस लोन की वसूली');
     expect(c.letterHi).toContain('28 नवंबर रात 10 बजे');
-    expect(c.letterEn).toContain('12 August 2022');
+    expect(c.letterEn).toContain('Regulatory Framework for Microfinance Loans, 2022');
     expect(c.letterEn).toContain('28 November 2026, 10:00 pm');
-    expect(c.letterEn).toContain('No calls before 8:00 am or after 7:00 pm');
+    expect(c.letterEn).toContain('No calls before 9:00 am or after 6:00 pm (microfinance loans)');
     expect(c.letterEn).toContain('Status: Sent (demo)');
   });
 
@@ -117,6 +117,6 @@ describe('buildComplaint', () => {
   it('missing fields still give a letter', () => {
     const c = buildComplaint({ slots: {}, rules: checkRules({ transcript: '' }), now, seq: 3, source: 'spoken', status: 'सहेजी गई' });
     expect(c.letterEn).toContain('(lender name not stated)');
-    expect(c.letterEn).toContain('No breach of the RBI circular dated 12 August 2022');
+    expect(c.letterEn).toContain('No breach of the RBI rules on the conduct of recovery for microfinance loans');
   });
 });
