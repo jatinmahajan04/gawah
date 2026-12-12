@@ -70,6 +70,7 @@ Today a borrower must complain to the lender first, the same company whose agent
 - Evidence grade A (a call Gawah recorded), B (her statement with an exact day and time) or C (less).
 - Tier 1 goes in a fast lane, tier 2 goes with a request for the lender's recording, tier 3 is held and not sent.
 - Every complaint's evidence is sealed in a SHA-256 hash chain; editing any word, time or order later breaks the seal.
+- At filing, the regulator keeps its own receipt: the seal's final hash and what the letter said. The regulator checks a complaint against its receipt, not against the seal stored with it, so rewriting a complaint and recalculating every hash is still caught. The letter shows her receipt number. (In the prototype the regulator's copy is kept under a separate browser storage key; in production it would live on the regulator's server.)
 - In the prototype the identity and credit-bureau checks are simulated and marked "डेमो". Under today's RBI Ombudsman scheme a complaint must first go to the lender; the letter says this process is a proposal.
 
 ### Changes after filing: added, never edited
@@ -90,7 +91,7 @@ A router decides what the complaint is about before any field is filled. Loan-re
 
 ### Regulator view
 
-Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, pressure alerts when a complaint is softened or withdrawn after filing (with the original and each change), and a "Verify seal" button that rechecks each case's hash chain. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
+Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, pressure alerts when a complaint is softened or withdrawn after filing (with the original and each change), and a "Verify seal" button that rechecks each case against the regulator's receipt and says what changed. A "Tamper test" panel lets anyone try three attacks (change her words; change them and recalculate the seal; change only the letter) and undo them. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
 
 ### Recorded call (कॉल tab)
 
@@ -140,6 +141,7 @@ Each rule is shown on the letter as broken, not broken or unsure; broken rules q
 | `src/complaint.ts` | Builds the complaint, read-back text and letter |
 | `src/verify.ts` | Gawah's six checks, evidence grade and tier |
 | `src/evidence.ts` | SHA-256 hash chain that seals the evidence |
+| `src/receipts.ts` | The regulator's receipts and the seal check against them |
 | `src/amend.ts` | Changes after filing: append-only amendments and the pressure alert |
 | `src/modules/` | Module registry and router |
 | `src/flow/witness.ts` | Live witness mode |

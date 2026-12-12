@@ -6,6 +6,7 @@ import { CALLS, DEMO_LENDER, SCENARIOS, type Scenario } from '../flow/call';
 import { HI_MONTHS } from '../parse/datetime';
 import { loadStore } from '../store';
 import { statusLabel } from '../amend';
+import { receiptCode } from '../receipts';
 import { brokenRules } from '../rules';
 import { getLlmConfig, getLlmField, setLlmConfig } from '../llm';
 import { pushDebugLowConfidence, pushDebugSilence, pushDebugText } from '../speech';
@@ -65,6 +66,11 @@ export function LetterView({ c, onBack, onAmend }: { c: Complaint; onBack: () =>
       <pre className="letter__text" lang="en">
         {c.letterEn}
       </pre>
+      {receiptCode(c.ref) && (
+        <p className="letter__help" data-testid="letter-receipt">
+          RBI की रसीद: <b lang="en">{receiptCode(c.ref)}</b>
+        </p>
+      )}
       <p className="letter__help">RBI हेल्पलाइन: 14448</p>
       {onAmend && (
         <button type="button" className="big-btn big-btn--ghost" data-testid="letter-amend" onClick={onAmend}>

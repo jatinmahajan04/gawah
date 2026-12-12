@@ -1,9 +1,11 @@
 // The regulator's screen (?view=regulator): what the RBI Ombudsman or a microfinance SRO receives from Gawah.
 // Reads the same saved data as the borrower's app and refreshes when a complaint is filed in another tab.
 import { useEffect, useState } from 'react';
-import { loadStore } from '../store';
+import { loadStore, overwriteComplaintForDemo } from '../store';
+import { checkSeal, receiptCode, receiptsFor, type SealCheck } from '../receipts';
+import { editLetter, editWord, rewriteAndReseal } from '../tamper';
+import type { Complaint } from '../types';
 import { regulatorStats, unsentItems, type Case } from '../regulator';
-import { verifyChain } from '../evidence';
 import { RULE_TEXT } from '../rules';
 import type { RuleId } from '../types';
 
@@ -24,18 +26,119 @@ function useStore() {
   return data;
 }
 
+const WHO: Record<string, string> = { borrower: "borrower's", agent: "agent's", gawah: "Gawah's", unknown: 'unattributed' };
+const KIND: Record<string, string> = {
+  statement: 'statement',
+  answer: 'answer',
+  readback: 'read-back',
+  confirm: 'confirmation',
+  line: 'call line',
+  audio: 'audio',
+  amendment: 'later change',
+};
+
+/** Short verdict on the button, and the reason under it. */
+function describe(r: SealCheck): { ok: boolean; label: string; detail: string } {
+  switch (r.status) {
+    case 'intact':
+      return { ok: true, label: 'Seal intact', detail: "Matches the regulator's receipt from filing" };
+    case 'no-receipt':
+      return { ok: true, label: 'Seal intact', detail: 'Hashes check out; filed before receipts, nothing to compare with' };
+    case 'tampered':
+      return {
+        ok: false,
+        label: 'Tampered',
+        detail: `Changed at item ${r.at}${r.item ? ` (${WHO[r.item.who] ?? ''} ${KIND[r.item.kind] ?? r.item.kind})` : ''}`,
+      };
+    case 'rewritten':
+      return { ok: false, label: 'Tampered', detail: "Rewritten and re-sealed: does not match the regulator's receipt from filing" };
+    case 'shortened':
+      return { ok: false, label: 'Tampered', detail: `Evidence removed: ${r.items} items, the regulator received ${r.expected}` };
+    case 'unreceipted':
+      return { ok: false, label: 'Tampered', detail: `${r.extra} item(s) added outside Gawah, never received by the regulator` };
+    case 'letter-changed':
+      return { ok: false, label: 'Tampered', detail: 'Letter edited after filing: does not match what the regulator received' };
+  }
+}
+
 function SealButton({ k }: { k: Case }) {
-  const [state, setState] = useState<'idle' | 'ok' | 'bad'>('idle');
+  const [checked, setChecked] = useState<{ sig: string; ok: boolean; label: string; detail: string } | null>(null);
+  // A verdict belongs to the content it was computed for; once the complaint changes, it needs a fresh check.
+  const sig = k.complaint ? JSON.stringify([k.complaint.chain, k.complaint.slots, k.complaint.letterHi, k.complaint.letterEn]) : '';
+  const res = checked?.sig === sig ? checked : null;
   if (!k.complaint?.chain) return <span className="reg-muted">{k.sample ? 'sample' : '-'}</span>;
+  const code = receiptCode(k.ref);
   return (
-    <button
-      type="button"
-      className={`reg-seal reg-seal--${state}`}
-      data-testid="verify-seal"
-      onClick={async () => setState((await verifyChain(k.complaint!.chain!)).ok ? 'ok' : 'bad')}
-    >
-      {state === 'idle' ? 'Verify seal' : state === 'ok' ? 'Seal intact' : 'Tampered'}
-    </button>
+    <div>
+      <button
+        type="button"
+        className={`reg-seal reg-seal--${res === null ? 'idle' : res.ok ? 'ok' : 'bad'}`}
+        data-testid="verify-seal"
+        onClick={async () => setChecked({ sig, ...describe(await checkSeal(k.complaint!, receiptsFor(k.ref))) })}
+      >
+        {res?.label ?? 'Verify seal'}
+      </button>
+      {res && (
+        <div className="reg-muted reg-seal-detail" data-testid="seal-detail">
+          {res.detail}
+        </div>
+      )}
+      {code && (
+        <div className="reg-muted reg-seal-detail" data-testid="receipt-code">
+          Receipt {code}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Demo: try what a middleman or insider would do, then press Verify seal. Undo puts the original back. */
+function TamperTest({ cases }: { cases: Complaint[] }) {
+  const [backup, setBackup] = useState<Record<string, Complaint>>({});
+  if (!cases.length) return null;
+  const run = async (c: Complaint, f: (c: Complaint) => Complaint | Promise<Complaint>) => {
+    if (!backup[c.ref]) setBackup((b) => ({ ...b, [c.ref]: c }));
+    overwriteComplaintForDemo(await f(c));
+    window.dispatchEvent(new Event('storage')); // refresh this tab now, not in 2 s
+  };
+  return (
+    <section className="reg-tamper" data-testid="reg-tamper">
+      <h2>Tamper test (demo)</h2>
+      <p className="reg-muted">
+        Try what a middleman or an insider could do to a filed complaint, then press Verify seal in the table above.
+      </p>
+      {cases.map((c) => (
+        <div className="reg-tamper__row" key={c.ref}>
+          <b>{c.ref}</b>
+          <button type="button" data-testid="tamper-word" onClick={() => run(c, editWord)}>
+            Change her words
+          </button>
+          <button type="button" data-testid="tamper-reseal" onClick={() => run(c, rewriteAndReseal)}>
+            Change her words and recalculate the seal
+          </button>
+          <button type="button" data-testid="tamper-letter" onClick={() => run(c, editLetter)}>
+            Change only the letter
+          </button>
+          {backup[c.ref] && (
+            <button
+              type="button"
+              data-testid="tamper-undo"
+              onClick={() => {
+                overwriteComplaintForDemo(backup[c.ref]);
+                window.dispatchEvent(new Event('storage'));
+                setBackup((b) => {
+                  const rest = { ...b };
+                  delete rest[c.ref];
+                  return rest;
+                });
+              }}
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -191,6 +294,7 @@ export default function Regulator() {
             </div>
           </>
         )}
+        <TamperTest cases={data.complaints.filter((c) => c.verification && c.chain?.length)} />
         <p className="reg-muted">Sample cases use placeholder lender names and are not real. Identity and credit-bureau checks are simulated in this prototype.</p>
       </section>
     </main>

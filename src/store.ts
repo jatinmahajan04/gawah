@@ -3,6 +3,7 @@ import type { CallRecord, Complaint, PromiseRecord, RoutedRecord, StoreData } fr
 import { brokenRules } from './rules';
 import { formatDateTimeHi, HI_MONTHS as HI_MONTH_NAMES, parseDateTime, ymd } from './parse/datetime';
 import { statusLabel } from './amend';
+import { clearReceipts, issueReceipt } from './receipts';
 import { normalizeHi, numberToHindiWord, tokenize } from './parse/numbers';
 import { formatPromiseHi } from './parse/slots';
 
@@ -81,6 +82,14 @@ function upsert<T>(list: T[], item: T, key: (x: T) => string): T[] {
 
 export function saveComplaint(c: Complaint): StoreData {
   const d = loadStore();
+  const out = save({ ...d, complaints: upsert(d.complaints, c, (x) => x.ref) });
+  issueReceipt(c); // the regulator keeps its own copy of the seal
+  return out;
+}
+
+/** Demo only (regulator's tamper test): overwrite a complaint without a receipt, as an attacker would. */
+export function overwriteComplaintForDemo(c: Complaint): StoreData {
+  const d = loadStore();
   return save({ ...d, complaints: upsert(d.complaints, c, (x) => x.ref) });
 }
 
@@ -135,6 +144,7 @@ export function nextSeq(now: Date): number {
 export function clearStore(): void {
   writeRaw(null);
   memory = null;
+  clearReceipts();
 }
 
 // ---------- पूछिए ----------
