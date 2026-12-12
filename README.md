@@ -56,8 +56,33 @@ Open the printed localhost URL in Chrome and allow the microphone. No API key is
 3. Lender check: "सवेरा फाइनेंस, सही?" On "नहीं": "कंपनी का नाम फिर से बताइए।"
 4. Read-back: "आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने धमकी दी और आपके भाई को फ़ोन किया। यह RBI के तीन नियमों के ख़िलाफ़ है। भेज दूँ?"
    On "नहीं": "क्या बदलना है?" and she corrects that one part.
-5. On "हाँ" the complaint letter appears with a reference like `GW-20261129-001`, and Gawah says:
-   "शिकायत भेज दी गई। 30 दिन में जवाब न आए तो RBI हेल्पलाइन 14448 पर बात करें।"
+5. The first time, Gawah asks once for consent to check her phone number and loan: "शिकायत पक्की करने के लिए, क्या मैं आपका फ़ोन नंबर और लोन की जानकारी जाँच लूँ? लेंडर को कुछ नहीं बताया जाएगा।"
+6. On "हाँ" Gawah verifies the complaint itself and files it straight with the regulator. The letter appears with a reference like `GW-20261129-001`, and Gawah says:
+   "शिकायत सीधे RBI लोकपाल को भेज दी गई, तेज़ प्रक्रिया में। लेंडर को आपके बारे में कुछ नहीं बताया गया।"
+
+Relative days work too: "10 दिन पहले", "पिछले हफ्ते", "पिछले सोमवार", "10 days back". If the day or time is missing Gawah asks for just that part, and "याद नहीं" is accepted and said plainly in the read-back.
+
+### Straight to the regulator, lender kept blind
+
+Today a borrower must complain to the lender first, the same company whose agent harassed her. Gawah proposes a different process: it runs its own checks and sends verified complaints directly to the RBI Ombudsman (copy to the microfinance SRO). The lender is never told who complained.
+
+- Six checks: identity, an active loan with that lender (credit-bureau check), that the call happened, the evidence, consistency (she heard the full read-back and said "हाँ"), and corroboration (other complaints; the lender's own call recording, which lenders must keep from 1 Jan 2027).
+- Evidence grade A (a call Gawah recorded), B (her statement with an exact day and time) or C (less).
+- Tier 1 goes in a fast lane, tier 2 goes with a request for the lender's recording, tier 3 is held and not sent.
+- Every complaint's evidence is sealed in a SHA-256 hash chain; editing any word, time or order later breaks the seal.
+- In the prototype the identity and credit-bureau checks are simulated and marked "डेमो". Under today's RBI Ombudsman scheme a complaint must first go to the lender; the letter says this process is a proposal.
+
+### Live witness mode (कॉल tab)
+
+"लाइव कॉल रिकॉर्ड करें": hold a real recovery call on speaker next to the device. Gawah announces the recording out loud, transcribes the call as it happens and records the audio. "रोकिए" or saying "कॉल खत्म" ends it. Gawah then reads back each flagged line and asks "क्या यह एजेंट ने कहा था?", so her own words never count against her, reads back any payment promise, and files a grade-A complaint using the real time of the call.
+
+### More than one kind of complaint
+
+A router decides what the complaint is about before any field is filled. Loan-recovery harassment is the full module. A ration-shop module is defined and recognised ("यह राशन दुकान की शिकायत लगती है, सही?") but held in reserve; anything else is saved for the general public-grievance route (CPGRAMS) instead of breaking. New complaint types are added as data in `src/modules/registry.ts`.
+
+### Regulator view
+
+Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, and a "Verify seal" button that rechecks each case's hash chain. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
 
 ### Recorded call (कॉल tab)
 
@@ -66,12 +91,12 @@ Three sample recovery calls are simulated with text-to-speech.
 1. Disclosure: "यह कॉल ग्राहक की ओर से गवाह द्वारा रिकॉर्ड की जा रही है।"
 2. The agent's line plays (for example "पैसे नहीं दिए तो घर आकर सबके सामने बेइज़्ज़ती करेंगे।") and she replies by voice.
 3. Gawah reads back her promise: "आपने 5 तारीख तक 2,000 रुपये देने का वादा किया। सही है?"
-4. The broken rules are shown, then "शिकायत भेज दूँ?" On "हाँ" a letter is filed with the call transcript as evidence.
+4. The broken rules are shown, then "शिकायत भेज दूँ?" On "हाँ" a sealed, grade-A complaint is filed with the call transcript as evidence.
    If no rule was broken: "इस कॉल में RBI का कोई नियम नहीं टूटा। कॉल सहेज ली गई।"
 
 ### Ask (पूछिए tab)
 
-"पूछिए, क्या जानना है?" She asks, for example, "कितनी शिकायतें भेजी हैं?" and Gawah answers aloud only from her saved complaints and calls.
+"पूछिए, क्या जानना है?" She asks, for example, "कितनी शिकायतें भेजी हैं?" or "मेरी शिकायत का क्या हुआ?" and Gawah answers aloud only from her saved complaints and calls.
 If it does not have the answer: "यह मेरे पास नहीं है।"
 
 ## What happens when speech fails
@@ -88,9 +113,9 @@ If it does not have the answer: "यह मेरे पास नहीं ह�
 
 ## The four RBI rules checked
 
-From the RBI circular of 12 August 2022 on recovery agents:
+The rulebook depends on the loan. Microfinance loans (the default) follow RBI's microfinance recovery-conduct rules; other loans (a credit card, personal, home, gold or vehicle loan, when she names one) follow the RBI circular of 12 August 2022 on recovery agents, which excludes microfinance loans.
 
-1. No calls before 8 am or after 7 pm.
+1. No calls before 9 am or after 6 pm for microfinance loans (8 am to 7 pm for other loans).
 2. No threats, abuse or intimidation.
 3. No contacting family, friends or neighbours about the loan.
 4. No repeated calls (3 or more in a day). Checked only if she mentions it.
@@ -105,6 +130,11 @@ Each rule is shown on the letter as broken, not broken or unsure; broken rules q
 | `src/parse/` | Hindi parsing: numbers, dates and times, complaint slots, yes/no |
 | `src/rules.ts` | The four RBI rule checks |
 | `src/complaint.ts` | Builds the complaint, read-back text and letter |
+| `src/verify.ts` | Gawah's six checks, evidence grade and tier |
+| `src/evidence.ts` | SHA-256 hash chain that seals the evidence |
+| `src/modules/` | Module registry and router |
+| `src/flow/witness.ts` | Live witness mode |
+| `src/regulator.ts` | Regulator view aggregates and pattern alerts |
 | `src/store.ts` | Saved complaints and calls (localStorage, no backend) |
 | `src/flow/` | Voice flows (complaint, call, ask) as state tables and the runner that handles retries, silence and interrupts |
 | `src/llm.ts` | Optional LLM slot extraction |
