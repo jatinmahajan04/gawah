@@ -1011,3 +1011,32 @@ button {
 .screen--call .caption__text {
   font-size: 20px;
 }
+
+/* ---------- regulator view (?view=regulator) ---------- */
+
+.reg { max-width: 1180px; margin: 0 auto; padding: 32px max(4vw, 16px) 48px; color: var(--ink); font-family: var(--font); font-size: 17px; }
+.reg h1 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.1; margin: 0 0 8px; color: var(--blue); }
+.reg h2 { font-size: 21px; margin: 28px 0 12px; color: var(--blue); }
+.reg-head { display: flex; gap: 24px; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; }
+.reg-head p { margin: 0; color: var(--ink-2); max-width: 62ch; }
+.reg-toggle { display: flex; gap: 10px; align-items: center; font-size: 16px; min-height: 44px; }
+.reg-toggle input { width: 22px; height: 22px; }
+.reg-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 24px; }
+.reg-kpis div { background: var(--blue); color: #fff; border-radius: 14px; padding: 16px; font-size: 15px; }
+.reg-kpis b { display: block; font-size: 36px; line-height: 1.1; color: var(--saffron); }
+.reg-alerts { background: var(--saffron-soft); border-radius: 14px; padding: 4px 20px 12px; margin-top: 20px; }
+.reg-alerts ul { margin: 0; padding-left: 20px; }
+.reg-alerts li { margin: 6px 0; }
+.reg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 32px; }
+.reg-bar { display: grid; grid-template-columns: 170px minmax(0, 1fr) 40px; gap: 12px; align-items: center; margin: 10px 0; }
+.reg-bar i { display: block; height: 14px; border-radius: 7px; background: var(--saffron); min-width: 4px; }
+.reg-bar b { text-align: right; }
+.reg-scroll { overflow-x: auto; }
+.reg table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.reg th, .reg td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.reg th { color: var(--ink-2); font-weight: 600; }
+.reg-own td { background: var(--green-soft); }
+.reg-muted { color: var(--ink-2); font-size: 14px; }
+.reg-seal { font: inherit; font-size: 14px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--blue); background: #fff; color: var(--blue); cursor: pointer; }
+.reg-seal--ok { border-color: var(--green); color: var(--green); }
+.reg-seal--bad { border-color: var(--red); color: var(--red); }

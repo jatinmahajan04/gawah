@@ -1,0 +1,140 @@
+// The regulator's screen (?view=regulator): what the RBI Ombudsman or a microfinance SRO receives from Gawah.
+// Reads the same saved data as the borrower's app and refreshes when a complaint is filed in another tab.
+import { useEffect, useState } from 'react';
+import { loadStore } from '../store';
+import { regulatorStats, type Case } from '../regulator';
+import { verifyChain } from '../evidence';
+import { RULE_TEXT } from '../rules';
+import type { RuleId } from '../types';
+
+const RULE_SHORT: Record<RuleId, string> = { 1: 'Outside 9 am to 6 pm', 2: 'Threats or abuse', 3: 'Family contacted', 4: 'Repeated calls' };
+const TIER: Record<number, string> = { 1: 'Tier 1 · fast lane', 2: 'Tier 2 · recording requested', 3: 'Tier 3 · held' };
+
+function useStore() {
+  const [data, setData] = useState(loadStore);
+  useEffect(() => {
+    const refresh = () => setData(loadStore());
+    window.addEventListener('storage', refresh);
+    const t = setInterval(refresh, 2000);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      clearInterval(t);
+    };
+  }, []);
+  return data;
+}
+
+function SealButton({ k }: { k: Case }) {
+  const [state, setState] = useState<'idle' | 'ok' | 'bad'>('idle');
+  if (!k.complaint?.chain) return <span className="reg-muted">{k.sample ? 'sample' : '-'}</span>;
+  return (
+    <button
+      type="button"
+      className={`reg-seal reg-seal--${state}`}
+      data-testid="verify-seal"
+      onClick={async () => setState((await verifyChain(k.complaint!.chain!)).ok ? 'ok' : 'bad')}
+    >
+      {state === 'idle' ? 'Verify seal' : state === 'ok' ? 'Seal intact' : 'Tampered'}
+    </button>
+  );
+}
+
+export default function Regulator() {
+  const data = useStore();
+  const [sample, setSample] = useState(true);
+  const s = regulatorStats(data.complaints, data.records ?? [], sample);
+  const sent = s.byTier[1] + s.byTier[2];
+  const maxRule = Math.max(1, ...Object.values(s.byRule));
+  return (
+    <main className="reg" data-testid="regulator">
+      <header className="reg-head">
+        <div>
+          <h1>Verified recovery-harassment complaints</h1>
+          <p>
+            Filed by borrowers by voice through Gawah, verified before sending. Lenders are not told who complained.
+          </p>
+        </div>
+        <label className="reg-toggle">
+          <input type="checkbox" id="reg-sample" checked={sample} onChange={(e) => setSample(e.target.checked)} /> Include sample
+          cases from other borrowers
+        </label>
+      </header>
+
+      <section className="reg-kpis">
+        <div><b>{sent}</b>sent to the regulator</div>
+        <div><b>{s.byTier[1]}</b>fast lane (tier 1)</div>
+        <div><b>{s.byTier[3]}</b>held, verification incomplete</div>
+        <div><b>{Math.round(s.nightShare * 100)}%</b>calls outside 9 am to 6 pm</div>
+        <div><b>{s.otherModules}</b>other complaint types saved</div>
+      </section>
+
+      {s.alerts.length > 0 && (
+        <section className="reg-alerts" data-testid="reg-alerts">
+          <h2>Patterns across borrowers</h2>
+          <ul>
+            {s.alerts.map((a, i) => (
+              <li key={i}>
+                <b>{a.lender}</b>: {a.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div className="reg-grid">
+        <section>
+          <h2>Rules broken</h2>
+          {([1, 2, 3, 4] as RuleId[]).map((r) => (
+            <div className="reg-bar" key={r} title={RULE_TEXT[r].en}>
+              <span>{RULE_SHORT[r]}</span>
+              <i style={{ width: `${(s.byRule[r] / maxRule) * 100}%` }} />
+              <b>{s.byRule[r]}</b>
+            </div>
+          ))}
+        </section>
+        <section>
+          <h2>By lender</h2>
+          <div className="reg-scroll">
+            <table>
+              <thead>
+                <tr><th>Lender</th><th>Cases</th><th>Threats</th><th>Family</th><th>Night</th><th>Recorded (A)</th></tr>
+              </thead>
+              <tbody>
+                {s.lenders.map((l) => (
+                  <tr key={l.lender}>
+                    <td>{l.lender}</td><td>{l.cases}</td><td>{l.threats}</td><td>{l.family}</td><td>{l.night}</td><td>{l.gradeA}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section>
+        <h2>Cases</h2>
+        <div className="reg-scroll">
+          <table data-testid="reg-cases">
+            <thead>
+              <tr><th>Ref</th><th>Lender</th><th>Status</th><th>Evidence</th><th>Rules</th><th>Source</th><th>Seal</th></tr>
+            </thead>
+            <tbody>
+              {s.cases.map((k) => (
+                <tr key={k.ref} className={k.sample ? 'reg-sample' : 'reg-own'} data-testid={k.sample ? undefined : 'reg-own-case'}>
+                  <td>{k.ref}</td>
+                  <td>{k.lender}</td>
+                  <td>{k.tier ? TIER[k.tier] : '-'}</td>
+                  <td>Grade {k.grade}</td>
+                  <td>{k.rules.map((r) => RULE_SHORT[r]).join(', ') || '-'}</td>
+                  <td>{k.source === 'call' ? 'Recorded call' : 'Spoken'}</td>
+                  <td><SealButton k={k} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="reg-muted">Sample cases use placeholder lender names and are not real. Identity and credit-bureau checks are simulated in this prototype.</p>
+      </section>
+    </main>
+  );
+}

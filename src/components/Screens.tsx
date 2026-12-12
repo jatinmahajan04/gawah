@@ -289,6 +289,14 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
       </section>
 
       <section className="panel">
+        <h2 className="section-title">नियामक का दृश्य</h2>
+        <p className="panel__hint">RBI या SRO को पहुँचने वाली शिकायतें, नए टैब में (डेमो)।</p>
+        <a className="big-btn big-btn--ghost" href="?view=regulator" target="_blank" rel="noreferrer" data-testid="open-regulator">
+          खोलें
+        </a>
+      </section>
+
+      <section className="panel">
         <h2 className="section-title">रीसेट</h2>
         <p className="panel__hint">सारी शिकायतें, कॉल और वादे मिटा दें (डेमो के लिए)।</p>
         {!confirming ? (
