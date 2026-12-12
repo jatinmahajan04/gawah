@@ -110,7 +110,25 @@ export type CallRecord = {
   complaintRef?: string;
 };
 
-export type ComplaintStatus = 'भेजी गई (डेमो)' | 'सहेजी गई';
+export type ComplaintStatus = 'भेजी गई (डेमो)' | 'सहेजी गई' | 'रोकी गई (जाँच बाकी)';
+
+export type CheckId = 'identity' | 'loan' | 'call' | 'evidence' | 'consistency' | 'corroboration';
+export type CheckStatus = 'pass' | 'pending' | 'fail';
+export type Check = { id: CheckId; status: CheckStatus; hi: string; en: string };
+/** A: a call Gawah recorded. B: her statement with an exact day and time. C: anything less. */
+export type EvidenceGrade = 'A' | 'B' | 'C';
+/** 1: verified with evidence (fast lane). 2: verified, her word (regulator asks for the lender's recording). 3: held. */
+export type Tier = 1 | 2 | 3;
+
+/** Gawah's own checks before a complaint goes to the regulator. The lender is never asked or told. */
+export type Verification = {
+  checks: Check[];
+  grade: EvidenceGrade;
+  tier: Tier;
+  /** Where it was sent, in order; empty when held. */
+  routeHi: string[];
+  routeEn: string[];
+};
 
 export type Complaint = {
   /** GW-YYYYMMDD-NNN, date = filing date, NNN = sequence that day starting 001. */
@@ -124,6 +142,7 @@ export type Complaint = {
   /** Call transcript attached as evidence when filed from a recorded call. */
   evidence?: CallLine[];
   source: 'spoken' | 'call';
+  verification?: Verification;
 };
 
 /**
@@ -147,4 +166,6 @@ export type StoreData = {
   calls: CallRecord[];
   promises: PromiseRecord[];
   records?: RoutedRecord[];
+  /** Her one-time consent to check her phone number and loan (asked once per device). */
+  consent?: boolean;
 };

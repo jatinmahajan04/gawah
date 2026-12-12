@@ -186,3 +186,25 @@ describe('answerQuestion', () => {
     expect(speakableRef('GW-20261129-001')).toBe('GW, 2026 11 29, 0 0 1');
   });
 });
+
+describe('ask: what happened to my complaint', () => {
+  it('reports where the latest complaint went, its tier, and that the lender was told nothing', async () => {
+    const { answerQuestion } = await import('./store');
+    const c = {
+      ref: 'GW-20261212-001',
+      createdAt: '2026-12-12T10:00:00.000Z',
+      slots: { lender: 'सवेरा फाइनेंस' },
+      rules: [],
+      status: 'भेजी गई (डेमो)',
+      letterHi: '',
+      letterEn: '',
+      source: 'spoken',
+      verification: { checks: [], grade: 'B', tier: 1, routeHi: ['RBI लोकपाल (शिकायत पोर्टल)', 'माइक्रोफाइनेंस SRO (MFIN, सा-धन)'], routeEn: [] },
+    } as const;
+    const a = answerQuestion('मेरी शिकायत का क्या हुआ?', { complaints: [c as never], calls: [], promises: [] });
+    expect(a).toContain('RBI लोकपाल');
+    expect(a).toContain('तेज़ प्रक्रिया');
+    expect(a).toContain('लेंडर को आपके बारे में कुछ नहीं बताया गया');
+    expect(answerQuestion('कितनी शिकायतें भेजी हैं?', { complaints: [c as never], calls: [], promises: [] })).toContain('एक शिकायत');
+  });
+});

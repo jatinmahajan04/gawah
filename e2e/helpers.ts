@@ -15,14 +15,22 @@ export const IDLE_LINE = 'मैं यहीं हूँ, जब चाहे�
 export const UNCLEAR_LINE = 'आवाज़ साफ़ नहीं आई, एक बार फिर बोलिए।';
 export const YESNO_HINT = 'हाँ या नहीं में बताइए।';
 export const EDIT_QUESTION = 'क्या बदलना है?';
-export const FILED_LINE = 'शिकायत भेज दी गई।';
+export const FILED_LINE = 'RBI लोकपाल को भेज दी गई';
 
 type Debug = { text(t: string): void; low(t: string): void; silence(): void; isListening(): boolean };
 
 export const app = (page: Page): Locator => page.getByTestId('app');
 
 /** Open the app in debug mode; the complaint flow greets and listens. */
-export async function openDebug(page: Page): Promise<void> {
+/** Open in debug mode as a returning user who already gave the one-time consent (unless firstTime). */
+export async function openDebug(page: Page, opts: { firstTime?: boolean } = {}): Promise<void> {
+  if (!opts.firstTime) {
+    await page.addInitScript(() => {
+      const k = 'gawah:v1';
+      const d = JSON.parse(localStorage.getItem(k) || '{}');
+      if (d.consent === undefined) localStorage.setItem(k, JSON.stringify({ ...d, consent: true }));
+    });
+  }
   await page.goto('/?debug=1');
   await waitListening(page, 'greeting');
 }

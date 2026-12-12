@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearStore, loadStore } from '../store';
 import { QUESTIONS } from '../parse/slots';
-import { LOAN_AGAIN, TOPIC_QUESTION } from './complaint';
+import { CONSENT_QUESTION, LOAN_AGAIN, TOPIC_QUESTION } from './complaint';
 import {
   EDIT_QUESTION,
-  FILED_LINE,
   GREETING,
   LENDER_AGAIN,
   NOT_SAVED_LINE,
@@ -15,7 +14,7 @@ import {
   lenderFromReply,
 } from './complaint';
 import { IDLE_LINE, UNCLEAR_LINE, YESNO_HINT } from './runner';
-import { TEST_NOW, alts, error, low, play, settle, silence } from './testkit';
+import { TEST_NOW, alts, asFirstTimeUser, error, low, play, settle, silence } from './testkit';
 
 const EXAMPLE = 'कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।';
 const AMBIGUOUS = 'सवेरा फाइनेंस के एजेंट ने परसों 10 बजे फ़ोन करके धमकी दी';
@@ -42,7 +41,7 @@ describe('complaint flow: happy path', () => {
 
     await say('हाँ');
     const snap = runner.getSnapshot();
-    expect(io.lines.at(-1)).toBe(FILED_LINE);
+    expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
     expect(snap.screen).toBe('letter');
     expect(snap.state).toBe('done');
     expect(snap.letter?.ref).toBe('GW-20261129-001');
@@ -173,7 +172,7 @@ describe('complaint flow: confirm never files without a clear yes', () => {
     expect(runner.getSnapshot().showYesNo).toBe(true);
     await say('हाँ');
     expect(loadStore().complaints).toHaveLength(1);
-    expect(io.lines.at(-1)).toBe(FILED_LINE);
+    expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
   });
 
   it('low confidence -> unclear line, listen again; two -> buttons; tapped हाँ files', async () => {
@@ -221,7 +220,7 @@ describe('complaint flow: silence', () => {
     const { io, runner, say } = await play(complaintFlow, {}, [EXAMPLE, 'सवेरा फाइनेंस', 'हाँ', silence, silence]);
     expect(runner.getSnapshot().idle).toBe(true);
     await say('हाँ');
-    expect(io.lines.at(-1)).toBe(FILED_LINE);
+    expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
   });
 });
 
@@ -424,5 +423,36 @@ describe('complaint flow: router', () => {
     expect(io.lines.at(-1)).toBe('ज़रूर। बताइए, क्या हुआ?');
     await say('कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।');
     expect(io.lines.at(-1)).toBe(QUESTIONS.lender);
+  });
+});
+
+describe('complaint flow: consent and verification', () => {
+  beforeEach(() => clearStore());
+  const EX = 'कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।';
+
+  it('a first-time user is asked for consent once; yes files to the regulator with verification attached', async () => {
+    asFirstTimeUser();
+    const { io, say } = await play(complaintFlow, {}, [EX]);
+    await say('सवेरा फाइनेंस');
+    await say('हाँ');
+    await say('हाँ');
+    expect(io.lines.at(-1)).toBe(CONSENT_QUESTION);
+    await say('हाँ');
+    expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
+    const c = loadStore().complaints[0];
+    expect(c.verification?.tier).toBe(1);
+    expect(c.letterEn).toContain('The RBI Ombudsman');
+    expect(loadStore().consent).toBe(true);
+  });
+
+  it('declining consent holds the complaint instead of sending it', async () => {
+    asFirstTimeUser();
+    const { io, say } = await play(complaintFlow, {}, [EX]);
+    await say('सवेरा फाइनेंस');
+    await say('हाँ');
+    await say('हाँ');
+    await say('नहीं');
+    expect(io.lines.at(-1)).toContain('रोकी गई');
+    expect(loadStore().complaints[0].status).toBe('रोकी गई (जाँच बाकी)');
   });
 });

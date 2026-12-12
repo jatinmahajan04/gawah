@@ -53,6 +53,7 @@ export function loadStore(): StoreData {
       calls: Array.isArray(d?.calls) ? d.calls : [],
       promises: Array.isArray(d?.promises) ? d.promises : [],
       records: Array.isArray(d?.records) ? d.records : [],
+      ...(typeof d?.consent === 'boolean' ? { consent: d.consent } : {}),
     };
   } catch {
     return empty();
@@ -90,6 +91,14 @@ export function saveCall(c: CallRecord): StoreData {
 export function savePromise(p: PromiseRecord): StoreData {
   const d = loadStore();
   return save({ ...d, promises: upsert(d.promises, p, (x) => x.id) });
+}
+
+export function getConsent(): boolean | undefined {
+  return loadStore().consent;
+}
+
+export function setConsent(v: boolean): StoreData {
+  return save({ ...loadStore(), consent: v });
 }
 
 export function saveRecord(r: RoutedRecord): StoreData {
@@ -142,6 +151,7 @@ const COMPLAINT = stems('शिकायत|shikayat|shikaayat|shikayt|shikayate
 const CALL = stems('कॉल|काल|call|फ़ोन|phone|रिकॉर्ड|रिकार्ड|record');
 const RECORD = stems('रिकॉर्ड|रिकार्ड|record');
 const COUNT = stems('कितन|kitn|how|count|संख्या|total|टोटल|number');
+const STATUS = stems('हुआ|हुई|hua|hui|कहाँ|कहां|kahan|स्थिति|status|पहुँच|पहुंच|pahunch|जवाब|jawab');
 const LAST = stems('आखिरी|आखरी|अंतिम|पिछली|पिछला|ताजा|नई|नया|akhiri|aakhiri|akhri|aakhri|last|latest|pichli|pichhli|recent');
 
 const latestBy = <T>(list: T[], at: (x: T) => string): T | undefined =>
@@ -153,6 +163,17 @@ function complaintSummary(c: Complaint): string {
   const n = brokenRules(c.rules ?? []).length;
   const rules = n === 0 ? 'कोई नियम टूटा नहीं दिखा' : `${numberToHindiWord(n)} ${n === 1 ? 'नियम टूटा' : 'नियम टूटे'}`;
   return `आपकी आख़िरी शिकायत ${lender} है${when}। इसमें ${rules}। नंबर: ${speakableRef(c.ref)}। स्थिति: ${c.status}।`;
+}
+
+/** "मेरी शिकायत का क्या हुआ?": where the latest complaint went and how it was verified. */
+function complaintStatus(c: Complaint): string {
+  const v = c.verification;
+  const head = `आपकी आख़िरी शिकायत, नंबर ${speakableRef(c.ref)}`;
+  if (!v) return `${head}, सहेजी गई है। इसमें कोई नियम टूटा नहीं दिखा, इसलिए भेजी नहीं गई।`;
+  if (v.tier === 3) return `${head}, रोकी गई है, क्योंकि जाँच पूरी नहीं हुई। अगली कॉल गवाह से रिकॉर्ड करवाएँ।`;
+  const where = v.routeHi.join(' और ');
+  const fast = v.tier === 1 ? ' तेज़ प्रक्रिया में,' : '';
+  return `${head},${fast} ${where} को भेजी गई है। लेंडर को आपके बारे में कुछ नहीं बताया गया। जवाब आने पर गवाह आपको बताएगा।`;
 }
 
 function callSummary(c: CallRecord): string {
@@ -179,6 +200,7 @@ export function answerQuestion(text: string, data: StoreData): string {
 
   if (has(COMPLAINT)) {
     const latest = latestBy(d.complaints, (c) => c.createdAt);
+    if (has(STATUS) && !has(COUNT)) return latest ? complaintStatus(latest) : 'अभी तक कोई शिकायत दर्ज नहीं हुई।';
     if (has(LAST) && !has(COUNT)) return latest ? complaintSummary(latest) : 'अभी तक कोई शिकायत दर्ज नहीं हुई।';
     const sent = d.complaints.filter((c) => c?.status === 'भेजी गई (डेमो)');
     const n = sent.length;

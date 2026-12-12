@@ -2,6 +2,13 @@
 import type { Alternative, ListenResult, Slots } from '../types';
 import type { FlowDef, FlowIO, Voice } from './types';
 import { Runner } from './runner';
+import { getConsent, setConsent } from '../store';
+
+/** Tests act as a returning user who already gave consent, unless a test asks for a first-time user. */
+let firstTime = false;
+export const asFirstTimeUser = () => {
+  firstTime = true;
+};
 
 export type ScriptItem = string | ListenResult;
 
@@ -85,6 +92,8 @@ export async function settle(runner: Runner, io: FakeIO, done?: Promise<void>): 
 
 /** Start `flow` with a script and run until it needs more input. */
 export async function play<D, O>(flow: FlowDef<D, O>, opts: O, script: ScriptItem[], io = new FakeIO(script)) {
+  if (!firstTime && getConsent() === undefined) setConsent(true);
+  firstTime = false;
   const runner = new Runner(io);
   const done = runner.start(flow, opts);
   await settle(runner, io, done);

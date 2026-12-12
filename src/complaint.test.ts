@@ -85,7 +85,6 @@ describe('buildComplaint', () => {
     expect(c.evidence).toBeUndefined();
 
     for (const letter of [c.letterHi, c.letterEn]) {
-      expect(letter).toContain('Grievance Redressal Officer');
       expect(letter).toContain('सवेरा फाइनेंस');
       expect(letter).toContain('GW-20261129-001');
       expect(letter).toContain('घर आकर सबके सामने बेइज़्ज़ती करेंगे');
@@ -98,6 +97,12 @@ describe('buildComplaint', () => {
     expect(c.letterEn).toContain('28 November 2026, 10:00 pm');
     expect(c.letterEn).toContain('No calls before 9:00 am or after 6:00 pm (microfinance loans)');
     expect(c.letterEn).toContain('Status: Sent (demo)');
+    // Straight to the regulator; the lender is not addressed and is told nothing.
+    expect(c.letterEn).toContain('The RBI Ombudsman');
+    expect(c.letterHi).toContain('RBI लोकपाल');
+    expect(c.letterEn).toContain('the lender has not been told about this complaint or my identity');
+    expect(c.letterEn).not.toContain('Grievance Redressal Officer');
+    expect(c.letterEn).toContain('a complaint must first go to the lender');
   });
 
   it('call complaint attaches the transcript', () => {

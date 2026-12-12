@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearStore, loadStore } from '../store';
 import { CALLS, CLEAN_CALL, DECLINED_CALL, DISCLOSURE, PROMISE_AGAIN, callFlow, callRules, callDateTime } from './call';
-import { FILED_LINE } from './complaint';
 import { askFlow, ASK_PROMPT } from './ask';
 import { complaintFlow } from './complaint';
 import { TEST_NOW, play, silence } from './testkit';
@@ -58,7 +57,7 @@ describe('call flow', () => {
     expect(loadStore().calls[0].promiseId).toBe(promise.id);
 
     await say('हाँ');
-    expect(io.lines.at(-1)).toBe(FILED_LINE);
+    expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
     const snap = runner.getSnapshot();
     expect(snap.screen).toBe('letter');
     const c = loadStore().complaints[0];

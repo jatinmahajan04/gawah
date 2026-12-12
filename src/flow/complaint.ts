@@ -6,7 +6,8 @@ import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint, readBackText } from '../complaint';
-import { nextRecordRef, nextSeq, saveComplaint, saveRecord, speakableRef } from '../store';
+import { getConsent, loadStore, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
+import { filedLine, verify } from '../verify';
 import { moduleById, type ModuleDef } from '../modules/registry';
 import { routeComplaint, routeTopicAnswer } from '../modules/router';
 import type { Effects, FlowDef, Input, StateDef, Step } from './types';
@@ -18,7 +19,8 @@ export const PERIOD_QUESTION = 'सुबह या रात?';
 export const LENDER_AGAIN = 'कंपनी का नाम फिर से बताइए।';
 export const EDIT_QUESTION = 'क्या बदलना है?';
 export const EDIT_OPTIONS = 'कंपनी का नाम, दिन और समय, एजेंट की बात, या घरवालों की बात?';
-export const FILED_LINE = 'शिकायत भेज दी गई। 30 दिन में जवाब न आए तो RBI हेल्पलाइन 14448 पर बात करें।';
+export const CONSENT_QUESTION =
+  'शिकायत पक्की करने के लिए, क्या मैं आपका फ़ोन नंबर और लोन की जानकारी जाँच लूँ? लेंडर को कुछ नहीं बताया जाएगा।';
 export const SAVED_LINE = 'रिकॉर्ड सहेज लिया गया।';
 export const NOT_SAVED_LINE = 'ठीक है, रिकॉर्ड नहीं सहेजा।';
 const NOT_UNDERSTOOD = 'माफ़ कीजिए, समझ नहीं आया।';
@@ -464,7 +466,8 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     confirm: {
       say: (d) => readBackText(d.slots, d.rules),
       expect: 'yesno',
-      onInput: () => ({ to: 'file' }),
+      // Sending needs her one-time consent to the identity and loan check; saving a record does not.
+      onInput: (d) => (brokenRules(d.rules).length && getConsent() === undefined ? { to: 'consent' } : { to: 'file' }),
       onNo: (d, input, fx) => {
         d.editTries = 0;
         // No rule broken: "फिर भी रिकॉर्ड सहेज दूँ?" -> a plain no means do not save; "नहीं, समय गलत है" still edits.
@@ -519,19 +522,45 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       onNo: null,
     },
 
+    consent: {
+      say: () => CONSENT_QUESTION,
+      expect: 'yesno',
+      onInput: () => {
+        setConsent(true);
+        return { to: 'file' };
+      },
+      onNo: () => {
+        setConsent(false);
+        return { to: 'file' };
+      },
+      onUnclear: unclearYesNo('consent'),
+      onSilence: 'repeat',
+    },
+
     file: {
       say: () => null,
       expect: 'none',
       onInput: (d, _input, fx) => {
         const n = now(fx);
         const sent = brokenRules(d.rules).length > 0;
+        const v = sent
+          ? verify({
+              slots: d.slots,
+              rules: d.rules,
+              source: 'spoken',
+              consent: getConsent() === true,
+              confirmed: true,
+              others: loadStore().complaints,
+            })
+          : undefined;
         const c = buildComplaint({
           slots: { ...d.slots },
           rules: d.rules,
           now: n,
           seq: nextSeq(n),
           source: 'spoken',
-          status: sent ? 'भेजी गई (डेमो)' : 'सहेजी गई',
+          status: !sent ? 'सहेजी गई' : v!.tier === 3 ? 'रोकी गई (जाँच बाकी)' : 'भेजी गई (डेमो)',
+          ...(v ? { verification: v } : {}),
         });
         saveComplaint(c);
         d.complaint = c;
@@ -544,7 +573,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     },
 
     filed: {
-      say: (d) => (d.complaint?.status === 'सहेजी गई' ? SAVED_LINE : FILED_LINE),
+      say: (d) => (d.complaint?.verification ? filedLine(d.complaint.verification) : SAVED_LINE),
       expect: 'none',
       onInput: () => ({ end: true }),
       onUnclear: retry,

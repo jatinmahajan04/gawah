@@ -1,5 +1,6 @@
 // Read-back text, reference numbers and the bilingual complaint letter.
-import type { CallLine, Complaint, ComplaintStatus, LoanType, RuleResult, Slots } from './types';
+import type { CallLine, Complaint, ComplaintStatus, LoanType, RuleResult, Slots, Verification } from './types';
+import { TIER_EN, TIER_HI } from './verify';
 import { brokenRules } from './rules';
 import { EN_MONTHS, HI_MONTHS, formatDateTimeEn, formatDateTimeHi, ymd } from './parse/datetime';
 import { numberToHindiWord } from './parse/numbers';
@@ -92,9 +93,16 @@ type BuildArgs = {
   source: 'spoken' | 'call';
   evidence?: CallLine[];
   status: ComplaintStatus;
+  verification?: Verification;
 };
 
-/** A filed (or saved) complaint with Hindi and English letters to the lender's Grievance Redressal Officer. */
+const CHECK_WORD_HI = { pass: 'हुई', pending: 'बाकी', fail: 'नहीं' } as const;
+const CHECK_WORD_EN = { pass: 'done', pending: 'pending', fail: 'failed' } as const;
+
+/**
+ * A filed (or saved) complaint, with Hindi and English letters addressed straight to the RBI Ombudsman
+ * (copy to the microfinance SRO). The lender is not addressed and not told who complained.
+ */
 export function buildComplaint(args: BuildArgs): Complaint {
   const { slots, now, seq, source, evidence, status } = args;
   const rules = args.rules ?? [];
@@ -114,17 +122,18 @@ export function buildComplaint(args: BuildArgs): Complaint {
   const callsEn = slots.callCount !== undefined ? `${slots.callCount}` : 'Not stated';
   const lines = evidence ?? [];
 
+  const { verification } = args;
   const hi: string[] = [
     'सेवा में,',
-    'शिकायत निवारण अधिकारी (Grievance Redressal Officer),',
-    lenderHi,
+    'RBI लोकपाल (एकीकृत लोकपाल योजना), शिकायत पोर्टल के माध्यम से',
+    'प्रतिलिपि: माइक्रोफाइनेंस SRO (MFIN, सा-धन)',
     '',
     `शिकायत संख्या: ${ref}`,
     `तारीख: ${dateHi(now)}`,
-    `विषय: लोन रिकवरी एजेंट द्वारा RBI नियमों के उल्लंघन की शिकायत`,
+    `विषय: ${lenderHi} के रिकवरी एजेंट द्वारा RBI नियमों के उल्लंघन की शिकायत`,
     '',
     'महोदय/महोदया,',
-    `मैं ${lenderHi} की कर्ज़दार हूँ। आपके रिकवरी एजेंट के व्यवहार की शिकायत दर्ज कर रही हूँ।`,
+    `मैं ${lenderHi} की कर्ज़दार हूँ। उनके रिकवरी एजेंट के व्यवहार की शिकायत सीधे आपके पास दर्ज कर रही हूँ। बदले की कार्रवाई के डर से, लेंडर को इस शिकायत या मेरी पहचान की जानकारी नहीं दी गई है।`,
     '',
     `घटना का दिन और समय: ${whenHi}`,
     `एजेंट ने क्या कहा: ${slots.agentSaid ? `"${slots.agentSaid}"` : 'नहीं बताया गया'}`,
@@ -135,15 +144,15 @@ export function buildComplaint(args: BuildArgs): Complaint {
   ];
   const en: string[] = [
     'To,',
-    'The Grievance Redressal Officer,',
-    lenderEn,
+    'The RBI Ombudsman (Integrated Ombudsman Scheme), via the Complaint Management System',
+    'Copy: Microfinance SRO (MFIN, Sa-Dhan)',
     '',
     `Complaint reference: ${ref}`,
     `Date: ${dateEn(now)}`,
-    'Subject: Complaint against your loan recovery agent for breaking RBI rules',
+    `Subject: Complaint against a recovery agent of ${lenderEn} for breaking RBI rules`,
     '',
     'Dear Sir/Madam,',
-    `I am a borrower of ${lenderEn}. I am filing a complaint about the conduct of your recovery agent.`,
+    `I am a borrower of ${lenderEn}. I am filing this complaint about the conduct of its recovery agent directly with you. To protect me from retaliation, the lender has not been told about this complaint or my identity.`,
     '',
     `Date and time of incident: ${whenEn}`,
     `What the agent said: ${slots.agentSaid ? `"${slots.agentSaid}"` : 'Not stated'}`,
@@ -176,9 +185,19 @@ export function buildComplaint(args: BuildArgs): Complaint {
     }
   }
 
+  if (verification) {
+    hi.push('', `गवाह की जाँच (${TIER_HI[verification.tier]}):`);
+    en.push('', `Gawah's verification (${TIER_EN[verification.tier]}):`);
+    for (const c of verification.checks) {
+      hi.push(`- ${c.hi}: ${CHECK_WORD_HI[c.status]}`);
+      en.push(`- ${c.en}: ${CHECK_WORD_EN[c.status]}`);
+    }
+  }
+
+  const when = slots.datetime?.date !== undefined && slots.datetime.hour !== undefined;
   hi.push(
     '',
-    'कृपया इसकी जाँच करें, एजेंट पर कार्रवाई करें और 30 दिन के भीतर लिखित जवाब दें। जवाब न मिलने पर मैं RBI के पास शिकायत करूँगी।',
+    `कृपया ${when ? `${whenHi} की ` : ''}इस कॉल की रिकॉर्डिंग लेंडर से मंगाकर जाँच करें, एजेंट पर कार्रवाई करें, और मेरी पहचान लेंडर से गोपनीय रखें।`,
     '',
     `स्थिति: ${status}`,
     'डेमो: यह शिकायत असल में नहीं भेजी गई।',
@@ -186,10 +205,11 @@ export function buildComplaint(args: BuildArgs): Complaint {
   );
   en.push(
     '',
-    'Please investigate, take action against the agent and reply in writing within 30 days. If I do not get a reply, I will escalate to the RBI.',
+    `Please obtain the lender's recording of this recovery call${when ? ` (${whenEn})` : ''}, investigate, act against the agent, and keep my identity confidential from the lender. From 1 January 2027, RBI's directions of 6 August 2026 require lenders to record recovery calls and keep the recordings for six months.`,
     '',
-    `Status: ${status === 'भेजी गई (डेमो)' ? 'Sent (demo)' : 'Saved'}`,
+    `Status: ${status === 'भेजी गई (डेमो)' ? 'Sent (demo)' : status === 'सहेजी गई' ? 'Saved' : 'Held: verification incomplete, not sent'}`,
     DEMO_FOOTER,
+    'Note: this prototype demonstrates a proposed process. Under the current RBI Ombudsman scheme, a complaint must first go to the lender.',
   );
 
   const c: Complaint = {
@@ -198,6 +218,7 @@ export function buildComplaint(args: BuildArgs): Complaint {
     slots,
     rules,
     status,
+    ...(verification ? { verification } : {}),
     letterHi: hi.join('\n'),
     letterEn: en.join('\n'),
     source,

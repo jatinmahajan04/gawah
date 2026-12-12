@@ -5,10 +5,11 @@ import { formatDateTimeHi, ymd } from '../parse/datetime';
 import { numberToHindiWord } from '../parse/numbers';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint } from '../complaint';
-import { nextSeq, saveCall, saveComplaint, savePromise, updateCall } from '../store';
+import { getConsent, loadStore, nextSeq, saveCall, saveComplaint, savePromise, setConsent, updateCall } from '../store';
 import type { CallView, Effects, FlowDef, StateDef } from './types';
 import { bestOf, retry, unclearYesNo } from './runner';
-import { FILED_LINE } from './complaint';
+import { CONSENT_QUESTION } from './complaint';
+import { filedLine, verify } from '../verify';
 
 export const DEMO_LENDER = 'सवेरा फाइनेंस';
 export const DISCLOSURE = 'यह कॉल ग्राहक की ओर से गवाह द्वारा रिकॉर्ड की जा रही है।';
@@ -218,9 +219,24 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
     offer: {
       say: (d) => `${callSummaryHi(d.rules, d.dt)} शिकायत भेज दूँ?`,
       expect: 'yesno',
-      onInput: () => ({ to: 'file' }),
+      onInput: () => (getConsent() === undefined ? { to: 'consent' } : { to: 'file' }),
       onNo: () => ({ to: 'declined' }),
       onUnclear: unclearYesNo('offer'),
+      onSilence: 'repeat',
+    },
+
+    consent: {
+      say: () => CONSENT_QUESTION,
+      expect: 'yesno',
+      onInput: () => {
+        setConsent(true);
+        return { to: 'file' };
+      },
+      onNo: () => {
+        setConsent(false);
+        return { to: 'file' };
+      },
+      onUnclear: unclearYesNo('consent'),
       onSilence: 'repeat',
     },
 
@@ -237,6 +253,15 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
           familyContacted: r3?.status === 'fail',
         };
         if (r3?.status === 'fail' && r3.evidence) slots.familyEvidence = r3.evidence;
+        const v = verify({
+          slots,
+          rules: d.rules,
+          source: 'call',
+          consent: getConsent() === true,
+          confirmed: true,
+          evidence: d.lines,
+          others: loadStore().complaints,
+        });
         const c = buildComplaint({
           slots,
           rules: d.rules,
@@ -244,7 +269,8 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
           seq: nextSeq(n),
           source: 'call',
           evidence: [...d.lines],
-          status: 'भेजी गई (डेमो)',
+          status: v.tier === 3 ? 'रोकी गई (जाँच बाकी)' : 'भेजी गई (डेमो)',
+          verification: v,
         });
         saveComplaint(c);
         updateCall(d.id, { complaintRef: c.ref });
@@ -255,7 +281,7 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
       },
     ),
 
-    filed: sayOnly(() => FILED_LINE, () => ({ end: true })),
+    filed: sayOnly((d) => (d.complaint?.verification ? filedLine(d.complaint.verification) : null), () => ({ end: true })),
     clean: sayOnly(() => CLEAN_CALL, () => ({ end: true })),
     declined: sayOnly(() => DECLINED_CALL, () => ({ end: true })),
   },
