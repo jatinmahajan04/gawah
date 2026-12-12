@@ -60,7 +60,9 @@ describe('regulator receipts', () => {
   it('changing only the letter (evidence untouched) is caught', async () => {
     const c = await filed();
     saveComplaint(c);
-    expect(await check(editLetter(c))).toEqual({ status: 'letter-changed' });
+    const r = await check(editLetter(c));
+    expect(r.status).toBe('record-changed');
+    expect(r.status === 'record-changed' && r.fields).toEqual(expect.arrayContaining(['letterHi', 'letterEn', 'slots.agentSaid']));
   });
 
   it('removing evidence, or adding items outside Gawah, is caught', async () => {
@@ -87,6 +89,26 @@ describe('regulator receipts', () => {
     const c = await filed();
     saveComplaint(c);
     expect(issueReceipt(await rewriteAndReseal(c))).toBeNull();
+  });
+
+  it('any field edited outside Gawah shows, and says which: status, lender, tier, a later change relabelled', async () => {
+    const c = await filed();
+    saveComplaint(c);
+    const fields = async (x: Complaint) => {
+      const r = await check(x);
+      return r.status === 'record-changed' ? r.fields : r.status;
+    };
+    expect(await fields({ ...c, status: 'सहेजी गई' })).toEqual(['status']);
+    expect(await fields({ ...c, slots: { ...c.slots, lender: 'डेमो लेंडर B' } })).toEqual(['slots.lender']);
+    expect(await fields({ ...c, verification: { ...c.verification!, tier: 3 } })).toEqual(['verification.tier']);
+
+    // Hiding a withdrawal: relabel it as an addition to remove the pressure alert.
+    const w = await amendComplaint(c, 'शिकायत वापस लेनी है', new Date(2026, 11, 2));
+    saveComplaint(w);
+    const hidden = { ...w, amendments: w.amendments!.map((a) => ({ ...a, kind: 'add' as const })) };
+    expect(await fields(hidden)).toEqual(['amendments']);
+    // Untouched, it still checks out.
+    expect(await check(loadStore().complaints[0])).toEqual({ status: 'intact' });
   });
 
   it('reset clears the receipts too', async () => {

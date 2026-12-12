@@ -40,7 +40,7 @@ test('tamper test: changing words, re-sealing, or editing the letter all show Ta
   const cases: [string, string][] = [
     ['tamper-word', 'Changed at item'],
     ['tamper-reseal', 'Rewritten and re-sealed'],
-    ['tamper-letter', 'Letter edited after filing'],
+    ['tamper-letter', 'Edited after filing'],
   ];
   for (const [button, reason] of cases) {
     await reg.getByTestId(button).click();

@@ -56,8 +56,12 @@ function describe(r: SealCheck): { ok: boolean; label: string; detail: string } 
       return { ok: false, label: 'Tampered', detail: `Evidence removed: ${r.items} items, the regulator received ${r.expected}` };
     case 'unreceipted':
       return { ok: false, label: 'Tampered', detail: `${r.extra} item(s) added outside Gawah, never received by the regulator` };
-    case 'letter-changed':
-      return { ok: false, label: 'Tampered', detail: 'Letter edited after filing: does not match what the regulator received' };
+    case 'record-changed':
+      return {
+        ok: false,
+        label: 'Tampered',
+        detail: `Edited after filing (${r.fields.join(', ')}): does not match what the regulator received`,
+      };
   }
 }
 

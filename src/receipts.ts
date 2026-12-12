@@ -5,29 +5,61 @@
 // Prototype: there is no server, so the regulator's copy lives under a separate storage key.
 import type { Complaint, EvidenceItem } from './types';
 import { verifyChain } from './evidence';
-import { brokenRules } from './rules';
 
 export const RECEIPTS_KEY = 'gawah:regulator-receipts';
 
 /** One receipt: the chain had `items` items and its last hash was `head` when the regulator received it. */
-export type Receipt = { items: number; head: string; at: string /* ISO */; fields?: string };
-
-/** What the letter says, as the regulator received it: lender, her words, when, rules, tier and both letters. */
-export function fieldsOf(c: Complaint): string {
-  const dt = c.slots?.datetime;
-  return JSON.stringify([
-    c.ref,
-    c.slots?.lender ?? '',
-    c.slots?.agentSaid ?? '',
-    dt?.date ?? '',
-    dt?.hour ?? '',
-    brokenRules(c.rules ?? []).map((r) => r.id),
-    c.verification?.tier ?? '',
-    c.letterHi ?? '',
-    c.letterEn ?? '',
-  ]);
-}
+/**
+ * One receipt: the chain had `items` items and its last hash was `head` when the regulator received it.
+ * `record` is the regulator's own copy of the whole complaint as received (key order fixed), so any later
+ * edit to any field shows. Receipts from before `record` existed are checked on the chain only.
+ */
+export type Receipt = { items: number; head: string; at: string /* ISO */; record?: string };
 type Inbox = Record<string, Receipt[]>;
+
+/** JSON with keys sorted at every level, so the same complaint always gives the same text. */
+function stable(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stable);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(
+      Object.keys(v as Record<string, unknown>)
+        .sort()
+        .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+        .map((k) => [k, stable((v as Record<string, unknown>)[k])]),
+    );
+  }
+  return v;
+}
+
+export function recordOf(c: Complaint): string {
+  return JSON.stringify(stable(c));
+}
+
+/** Which fields differ between the regulator's copy and the complaint now ("status", "slots.lender"). */
+export function changedFields(received: string, now: Complaint): string[] {
+  let a: Record<string, unknown>;
+  try {
+    a = JSON.parse(received) as Record<string, unknown>;
+  } catch {
+    return ['record'];
+  }
+  const b = JSON.parse(recordOf(now)) as Record<string, unknown>;
+  const out: string[] = [];
+  for (const k of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+    const x = a[k];
+    const y = b[k];
+    if (JSON.stringify(x) === JSON.stringify(y)) continue;
+    const isObj = (o: unknown) => o && typeof o === 'object' && !Array.isArray(o);
+    if (isObj(x) && isObj(y)) {
+      const xo = x as Record<string, unknown>;
+      const yo = y as Record<string, unknown>;
+      for (const kk of [...new Set([...Object.keys(xo), ...Object.keys(yo)])].sort()) {
+        if (JSON.stringify(xo[kk]) !== JSON.stringify(yo[kk])) out.push(`${k}.${kk}`);
+      }
+    } else out.push(k);
+  }
+  return out;
+}
 
 let memory: string | null = null;
 
@@ -79,7 +111,7 @@ export function issueReceipt(c: Complaint, now: Date = new Date()): Receipt | nu
   const list = receiptsFor(c.ref);
   const last = list.at(-1);
   if (last && chain.length <= last.items) return null;
-  const r: Receipt = { items: chain.length, head: chain.at(-1)!.hash, at: now.toISOString(), fields: fieldsOf(c) };
+  const r: Receipt = { items: chain.length, head: chain.at(-1)!.hash, at: now.toISOString(), record: recordOf(c) };
   write({ ...read(), [c.ref]: [...list, r] });
   return r;
 }
@@ -107,8 +139,8 @@ export type SealCheck =
   | { status: 'shortened'; items: number; expected: number }
   /** Items were added that the regulator never received (not through Gawah). */
   | { status: 'unreceipted'; extra: number }
-  /** The evidence is fine but the letter (lender, her words, time, rules) was edited after filing. */
-  | { status: 'letter-changed' };
+  /** The evidence is fine but the complaint record (letter, status, lender, later changes…) was edited. */
+  | { status: 'record-changed'; fields: string[] };
 
 /** The regulator's check: recompute the chain, then compare with its own receipts. */
 export async function checkSeal(c: Pick<Complaint, 'chain'> & Partial<Complaint>, receipts: Receipt[]): Promise<SealCheck> {
@@ -126,6 +158,8 @@ export async function checkSeal(c: Pick<Complaint, 'chain'> & Partial<Complaint>
   }
   const last = receipts.at(-1)!;
   if (list.length > last.items) return { status: 'unreceipted', extra: list.length - last.items };
-  if (last.fields !== undefined && c.ref && last.fields !== fieldsOf(c as Complaint)) return { status: 'letter-changed' };
+  if (last.record !== undefined && last.record !== recordOf(c as Complaint)) {
+    return { status: 'record-changed', fields: changedFields(last.record, c as Complaint) };
+  }
   return { status: 'intact' };
 }
