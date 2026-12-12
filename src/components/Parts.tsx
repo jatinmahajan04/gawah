@@ -7,15 +7,18 @@ import { CheckIcon, CrossIcon, GawahMark, MicIcon, PhoneIcon, SpeakerIcon, Unsur
 const TESTID: Record<LogLine['who'], string> = { gawah: 'gawah-line', user: 'user-line', lender: 'lender-line' };
 
 /** Every spoken line (Gawah, her, the simulated lender), newest at the bottom. */
-export function Conversation({ log, hidden }: { log: LogLine[]; hidden?: boolean }) {
+export function Conversation({ log, hidden, echo }: { log: LogLine[]; hidden?: boolean; echo?: string }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!hidden) end.current?.scrollIntoView?.({ block: 'end' });
+    // Scroll only the phone's own content box: scrollIntoView would drag the whole page along.
+    const box = end.current?.closest('.content');
+    if (!hidden && box) box.scrollTop = box.scrollHeight;
   }, [log.length, hidden]);
   return (
     <section className={hidden ? 'conversation sr-only' : 'conversation'} aria-label="बातचीत" data-testid="conversation">
-      {log.map((l) => (
-        <div key={l.id} className={`bubble bubble--${l.who}`} data-testid={TESTID[l.who]}>
+      {log.map((l, i) => (
+        // The newest line is already shown large in the caption below: keep it for screen readers only.
+        <div key={l.id} className={`bubble bubble--${l.who}${i === log.length - 1 && l.text === echo ? ' sr-only' : ''}`} data-testid={TESTID[l.who]}>
           {l.who === 'gawah' && (
             <span className="bubble__who">
               <GawahMark size={20} />
@@ -74,7 +77,12 @@ export function MicButton({
         onClick={onTap}
       >
         <span className="mic__ring" aria-hidden="true" />
-        {mode === 'speaking' ? <SpeakerIcon size={big ? 52 : 40} className="speaker" /> : <MicIcon size={big ? 52 : 40} />}
+        <span className="mic__icon" data-on={mode !== 'speaking'}>
+          <MicIcon size={big ? 52 : 40} />
+        </span>
+        <span className="mic__icon" data-on={mode === 'speaking'}>
+          <SpeakerIcon size={big ? 52 : 40} className="speaker" />
+        </span>
       </button>
       <span className="mic__label" aria-hidden="true">
         {text}

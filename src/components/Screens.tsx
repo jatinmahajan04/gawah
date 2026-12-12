@@ -1,5 +1,7 @@
 // Screen bodies: letter, complaints list, recorded calls, settings, debug box, start overlay.
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { Drawer } from '@lucasmarkes/hairline/react';
 import type { Complaint } from '../types';
 import type { CallView } from '../flow/types';
 import { CALLS, DEMO_LENDER, SCENARIOS, type Scenario } from '../flow/call';
@@ -9,9 +11,25 @@ import { statusLabel } from '../amend';
 import { receiptCode } from '../receipts';
 import { brokenRules } from '../rules';
 import { getLlmConfig, getLlmField, setLlmConfig } from '../llm';
+import { getSarvamKey, setSarvamKey } from '../sarvam';
 import { pushDebugLowConfidence, pushDebugSilence, pushDebugText } from '../speech';
 import { RuleList } from './Parts';
-import { CheckIcon, DocIcon, GawahMark, MicIcon, MoonIcon, PhoneIcon, PlayIcon, SunIcon } from './Icons';
+import { CheckIcon, DocIcon, GawahMark, MicIcon, MoonIcon, PhoneIcon, PlayIcon, SunIcon, UnsureIcon, CrossIcon } from './Icons';
+import { TIER_HI } from '../verify';
+
+/** "Expand the same element": the tapped card grows into the letter where the browser can do it. */
+function expandInto(el: HTMLElement, open: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+  if (!doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return open();
+  el.style.viewTransitionName = 'complaint';
+  const t = doc.startViewTransition(() => {
+    el.style.viewTransitionName = '';
+    flushSync(open);
+  });
+  void t.finished.catch(() => {});
+}
+
+const CHECK_HI = { pass: 'पूरी', pending: 'बाकी', fail: 'नहीं हुई' } as const;
 
 const dateHi = (iso: string) => {
   const d = new Date(iso);
@@ -26,7 +44,7 @@ export function HomeHero() {
       <div className="hero__mark">
         <GawahMark size={88} />
       </div>
-      <h1 className="hero__title">गवाह</h1>
+      <h2 className="hero__title">गवाह</h2>
       <p className="hero__sub">बोलकर शिकायत करें। हम आपके गवाह हैं।</p>
     </div>
   );
@@ -36,9 +54,12 @@ export function HomeHero() {
 
 export function LetterView({ c, onBack, onAmend }: { c: Complaint; onBack: () => void; onAmend?: () => void }) {
   const broken = brokenRules(c.rules).length;
+  const v = c.verification;
+  const sent = Boolean(v && v.tier !== 3);
+  const receipt = receiptCode(c.ref);
   return (
     <article className="letter" data-testid="letter">
-      <header className={`letter__head${broken ? ' letter__head--sent' : ''}`}>
+      <header className={`letter__head${sent ? ' letter__head--sent' : ''}`}>
         <span className="letter__badge">{broken ? <CheckIcon size={34} /> : <DocIcon size={34} />}</span>
         <div>
           <p className="letter__status" data-testid="complaint-status">
@@ -48,29 +69,50 @@ export function LetterView({ c, onBack, onAmend }: { c: Complaint; onBack: () =>
             {c.ref}
           </p>
           <p className="letter__meta">
-            {c.slots.lender ?? '—'} · {dateHi(c.createdAt)}
+            {c.slots.lender ?? 'कंपनी नहीं बताई'}, {dateHi(c.createdAt)}
           </p>
         </div>
       </header>
 
+      {sent && <p className="letter__blind">लेंडर को आपके बारे में कुछ नहीं बताया गया</p>}
+
+      {receipt && (
+        <p className="letter__receipt" data-testid="letter-receipt">
+          <span>RBI की रसीद</span>
+          <b lang="en">{receipt}</b>
+          {c.chain && <span>सबूत की मुहर, {c.chain.length} हिस्से</span>}
+        </p>
+      )}
+
+      {v && (
+        <>
+          <h2 className="section-title">{TIER_HI[v.tier]}</h2>
+          <ul className="checks" aria-label="गवाह की जाँच">
+            {v.checks.map((k) => (
+              <li key={k.id} className={`check check--${k.status}`}>
+                <span aria-label={CHECK_HI[k.status]}>
+                  {k.status === 'pass' ? <CheckIcon size={22} /> : k.status === 'fail' ? <CrossIcon size={22} /> : <UnsureIcon size={22} />}
+                </span>
+                {k.hi}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       <h2 className="section-title">RBI के नियम</h2>
       <RuleList rules={c.rules} />
 
-      <h2 className="section-title">शिकायत पत्र</h2>
-      <pre className="letter__text" lang="hi">
-        {c.letterHi}
-      </pre>
-      <h2 className="section-title" lang="en">
-        English
-      </h2>
-      <pre className="letter__text" lang="en">
-        {c.letterEn}
-      </pre>
-      {receiptCode(c.ref) && (
-        <p className="letter__help" data-testid="letter-receipt">
-          RBI की रसीद: <b lang="en">{receiptCode(c.ref)}</b>
-        </p>
-      )}
+      <details className="letter__full">
+        <summary>पूरा शिकायत पत्र, हिंदी और English</summary>
+        <pre className="letter__text" lang="hi">
+          {c.letterHi}
+        </pre>
+        <pre className="letter__text" lang="en">
+          {c.letterEn}
+        </pre>
+      </details>
+
       <p className="letter__help">RBI हेल्पलाइन: 14448</p>
       {onAmend && (
         <button type="button" className="big-btn big-btn--ghost" data-testid="letter-amend" onClick={onAmend}>
@@ -91,7 +133,9 @@ export function ComplaintList({ onOpen }: { onOpen: (c: Complaint) => void }) {
   if (!list.length) {
     return (
       <div className="empty">
-        <DocIcon size={72} />
+        <div className="empty__figure">
+          <Drawer label="खाली अलमारी" />
+        </div>
         <p>अभी कोई शिकायत नहीं है।</p>
         <p className="empty__hint">नई शिकायत के लिए नीचे माइक दबाइए।</p>
       </div>
@@ -101,7 +145,7 @@ export function ComplaintList({ onOpen }: { onOpen: (c: Complaint) => void }) {
     <ul className="cards" aria-label="शिकायतें">
       {list.map((c) => (
         <li key={c.ref}>
-          <button type="button" className="card" data-testid="complaint-card" onClick={() => onOpen(c)}>
+          <button type="button" className="card" data-testid="complaint-card" onClick={(e) => expandInto(e.currentTarget, () => onOpen(c))}>
             <span className="card__icon">
               <DocIcon size={34} />
             </span>
@@ -170,7 +214,9 @@ export function CallScreen({ call, active, onBack, onStop }: { call: CallView; a
   const hasRules = Boolean(call.rules);
   // Keep the newest call line (and then the rule results) in view.
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'end' });
+    // Scroll the phone's own content box only, never the page around it.
+    const box = end.current?.closest('.content');
+    if (box) box.scrollTop = box.scrollHeight;
   }, [call.lines.length, hasRules, call.ended]);
   return (
     <div className={`incall${call.ended ? ' incall--ended' : ''}`} data-testid="incall">
@@ -221,6 +267,42 @@ export function CallScreen({ call, active, onBack, onStop }: { call: CallView; a
 
 // ---------- settings ----------
 
+/** One Sarvam key turns on Indian-language listening, speaking and the optional understanding help. */
+function SarvamSettings() {
+  const [key, setKey] = useState(getSarvamKey);
+  const [on, setOn] = useState(() => Boolean(getSarvamKey()));
+  return (
+    <section className="panel">
+      <h2 className="section-title">Sarvam आवाज़</h2>
+      <p className="panel__hint">
+        Sarvam की key डालने पर गवाह Sarvam की आवाज़ में बोलता और सुनता है। तब आपकी आवाज़ समझने के लिए Sarvam को भेजी जाती है। key सिर्फ़ इसी फ़ोन में रहती है।
+      </p>
+      <input
+        className="field"
+        type="password"
+        autoComplete="off"
+        aria-label="Sarvam API key"
+        placeholder="Sarvam API key"
+        value={key}
+        data-testid="settings-sarvam"
+        onChange={(e) => setKey(e.target.value)}
+      />
+      <button
+        type="button"
+        className="big-btn"
+        data-testid="settings-sarvam-save"
+        onClick={() => {
+          setSarvamKey(key);
+          setOn(Boolean(key.trim()));
+        }}
+      >
+        सहेजें
+      </button>
+      {on && <p className="panel__ok">Sarvam चालू है</p>}
+    </section>
+  );
+}
+
 export function SettingsScreen({ onReset }: { onReset: () => void }) {
   const [url, setUrl] = useState(() => getLlmField('url'));
   const [model, setModel] = useState(() => getLlmField('model'));
@@ -230,6 +312,7 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
   const [resetDone, setResetDone] = useState(false);
   return (
     <div className="settings">
+      <SarvamSettings />
       <section className="panel">
         <h2 className="section-title">AI मदद (वैकल्पिक)</h2>
         <p className="panel__hint">

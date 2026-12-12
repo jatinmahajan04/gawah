@@ -117,6 +117,7 @@ export default function App() {
         data-idle={snap.idle ? 'true' : 'false'}
         data-listening={snap.listening ? 'true' : 'false'}
         data-speaking={snap.speaking ? 'true' : 'false'}
+        data-ask={snap.showYesNo ? 'true' : 'false'}
       >
         <header className="topbar">
           {showBack ? (
@@ -153,7 +154,7 @@ export default function App() {
 
         <main className="content" ref={contentRef}>
           {body}
-          <Conversation log={snap.log} hidden={!conversational} />
+          <Conversation log={snap.log} hidden={!conversational} echo={snap.caption?.text} />
         </main>
 
         {screen !== 'settings' && <Caption snap={snap} />}

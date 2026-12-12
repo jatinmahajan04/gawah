@@ -26,7 +26,7 @@ export const EDIT_QUESTION = 'क्या बदलना है?';
 export const EDIT_OPTIONS = 'कंपनी का नाम, दिन और समय, एजेंट की बात, या घरवालों की बात?';
 // No "नहीं" anywhere in the question: an echo of its own last words must never read as her "no".
 export const CONSENT_QUESTION =
-  'शिकायत पक्की करने के लिए मैं क्रेडिट ब्यूरो से देखूँगा कि इस कंपनी में आपका लोन चल रहा है। आपका नंबर इसी फ़ोन से लिया जाएगा, और यह बात लेंडर से छुपी रहेगी। क्या मैं यह जाँच कर लूँ?';
+  'शिकायत पक्की करने के लिए मैं क्रेडिट ब्यूरो से देखूँगी कि इस कंपनी में आपका लोन चल रहा है। आपका नंबर इसी फ़ोन से लिया जाएगा, और यह बात लेंडर से छुपी रहेगी। क्या मैं यह जाँच कर लूँ?';
 /** Asked once after a "no": a no means the complaint is held, so make sure she meant it. */
 export const CONSENT_AGAIN = 'जाँच के बिना शिकायत RBI को भेजी नहीं जा सकेगी, सिर्फ़ सहेजी जाएगी। जाँच कर लूँ?';
 

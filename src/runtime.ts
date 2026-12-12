@@ -1,6 +1,9 @@
 // The app's single flow runner, wired to the real speech modules.
 import { Runner } from './flow/runner';
-import { cancelSpeech, hear, isDebugMode, isRecognitionSupported, speak } from './speech';
+import { hear, isDebugMode, isRecognitionSupported } from './speech';
+import { cancelSarvam, listenWithSarvam, speakWithSarvam } from './speech/sarvam';
+import { loadStore } from './store';
+import { DEMO_LENDER } from './flow/call';
 import { classifyIntentLLM, correctDraftLLM, extractSlotsLLM, getLlmConfig } from './llm';
 import { isWitnessSupported, recordCall } from './speech/witness';
 
@@ -8,10 +11,13 @@ export const debugMode = isDebugMode();
 /** Real mic available (debug mode always "has" input via the typed box). */
 export const speechSupported = isRecognitionSupported();
 
+/** Names Saaras should listen for: her earlier lenders, so "शौनक" is not heard as "रौनक". */
+const lenderNames = () => [DEMO_LENDER, ...loadStore().complaints.map((c) => c.slots?.lender ?? '')];
+
 export const runner = new Runner({
-  speak,
-  cancelSpeech,
-  hear: (o) => hear({ long: o?.long }),
+  speak: speakWithSarvam,
+  cancelSpeech: cancelSarvam,
+  hear: (o) => (debugMode ? hear({ long: o?.long }) : listenWithSarvam(() => hear({ long: o?.long }), lenderNames)),
   now: () => new Date(),
   recognitionSupported: debugMode || speechSupported,
   // The optional LLM fallbacks: each does nothing (and costs nothing) until a key is set in Settings.

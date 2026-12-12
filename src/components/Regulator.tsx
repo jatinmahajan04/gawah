@@ -8,7 +8,7 @@ import { RULE_TEXT } from '../rules';
 import type { RuleId } from '../types';
 
 const RULE_SHORT: Record<RuleId, string> = { 1: 'Outside 9 am to 6 pm', 2: 'Threats or abuse', 3: 'Family contacted', 4: 'Repeated calls' };
-const TIER: Record<number, string> = { 1: 'Tier 1 · fast lane', 2: 'Tier 2 · recording requested', 3: 'Tier 3 · held' };
+const TIER: Record<number, string> = { 1: 'Tier 1, fast lane', 2: 'Tier 2, recording requested', 3: 'Tier 3, held' };
 
 function useStore() {
   const [data, setData] = useState(loadStore);
@@ -104,7 +104,7 @@ export default function Regulator() {
   const sent = s.byTier[1] + s.byTier[2];
   const maxRule = Math.max(1, ...Object.values(s.byRule));
   return (
-    <main className="reg" data-testid="regulator">
+    <div className="reg" data-testid="regulator">
       <header className="reg-head">
         <div>
           <h1>Verified recovery-harassment complaints</h1>
@@ -113,8 +113,7 @@ export default function Regulator() {
           </p>
         </div>
         <p className="reg-muted" data-testid="reg-source">
-          Showing complaints saved in this browser at <b>{window.location.host}</b>: {own} sent, {unsent.length} not sent. A complaint filed
-          at a different address (the live site, localhost:5173 or Docker on :3000) appears only there.
+          Complaints saved in this browser at <b>{window.location.host}</b>: {own} sent, {unsent.length} not sent
         </p>
         <label className="reg-toggle">
           <input type="checkbox" id="reg-sample" checked={sample} onChange={(e) => setSample(e.target.checked)} /> Include sample
@@ -138,7 +137,7 @@ export default function Regulator() {
               <li key={i} className={a.kind === 'pressure' ? 'reg-alert--pressure' : undefined} data-testid={a.kind === 'pressure' ? 'reg-pressure' : undefined}>
                 {a.kind === 'pressure' ? (
                   <>
-                    <b>Possible pressure on borrower · {a.ref} ({a.lender})</b>: {a.text}
+                    <b>Possible pressure on borrower, {a.ref} ({a.lender})</b>: {a.text}
                   </>
                 ) : (
                   <>
@@ -256,6 +255,6 @@ export default function Regulator() {
         )}
         <p className="reg-muted">Sample cases use placeholder lender names and are not real. Identity and credit-bureau checks are simulated in this prototype.</p>
       </section>
-    </main>
+    </div>
   );
 }

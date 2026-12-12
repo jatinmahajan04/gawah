@@ -13,6 +13,11 @@
     "deck": "npx --yes @marp-team/marp-cli docs/deck.md --pdf --allow-local-files -o docs/deck.pdf"
   },
   "dependencies": {
+    "@fontsource/figtree": "^5.3.1",
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/mukta": "^5.3.1",
+    "@lucasmarkes/hairline": "^0.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

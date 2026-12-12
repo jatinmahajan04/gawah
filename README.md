@@ -19,6 +19,14 @@ Built for the hackathon "India Runs on Voice" (Scaler x Wispr), theme: public in
 Mostly women in villages, on basic Android phones, in noisy homes, speaking Hindi with regional accents and English words like loan, EMI and agent.
 She never types and never reads. Every step works by voice, with large tap buttons only as a fallback.
 
+## The one link
+
+The front page shows both sides of a complaint: the borrower's app and the regulator's desk are two tabs, with the seal of the latest complaint, the route past the lender and the four rules below. `?view=app` shows the app alone (for a borrower's phone) and `?view=regulator` the desk alone.
+
+## Sarvam (optional)
+
+Paste a Sarvam API key in Settings (Sarvam आवाज़) and Gawah listens with Saaras v4 (with her lenders' names as hints), speaks with Bulbul, and uses a Sarvam model for the understanding fallback. The browser's own speech stays as the fallback on any error or timeout. The key is kept in this browser only and is never committed. With it on, her audio is sent to Sarvam to be transcribed.
+
 ## How to run
 
 With Docker (one command):

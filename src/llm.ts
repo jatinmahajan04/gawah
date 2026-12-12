@@ -3,6 +3,7 @@
 // Any error / timeout -> {} so the rule-based parser stands.
 import type { ParsedDateTime, Slots } from './types';
 import { ymd } from './parse/datetime';
+import { getSarvamKey, SARVAM_CHAT_MODEL, SARVAM_CHAT_URL } from './sarvam';
 
 export const LLM_STORAGE = { key: 'gawah:llmKey', url: 'gawah:llmUrl', model: 'gawah:llmModel' } as const;
 export const LLM_TIMEOUT_MS = 4000;
@@ -21,7 +22,10 @@ function read(field: LlmField): string {
 /** The saved config, or null unless key, URL and model are all set. */
 export function getLlmConfig(): LlmConfig | null {
   const c = { key: read('key'), url: read('url'), model: read('model') };
-  return c.key && /^https:\/\//.test(c.url) && c.model ? c : null;
+  if (c.key && /^https:\/\//.test(c.url) && c.model) return c;
+  // No custom service: the Sarvam key, if saved, also serves the fallbacks with Sarvam's own model.
+  const sarvam = getSarvamKey();
+  return sarvam ? { key: sarvam, url: SARVAM_CHAT_URL, model: SARVAM_CHAT_MODEL } : null;
 }
 
 export function getLlmField(field: LlmField): string {
