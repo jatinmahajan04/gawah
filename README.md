@@ -25,7 +25,7 @@ The front page shows both sides of a complaint: the borrower's app and the regul
 
 ## Sarvam (optional)
 
-Paste a Sarvam API key in Settings (Sarvam आवाज़) and Gawah listens with Saaras v4 (with her lenders' names as hints), speaks with Bulbul, and uses a Sarvam model for the understanding fallback. The browser's own speech stays as the fallback on any error or timeout. The key is kept in this browser only and is never committed. With it on, her audio is sent to Sarvam to be transcribed.
+Paste a Sarvam API key in Settings (Sarvam आवाज़) and Gawah listens with Saaras v4 (with her lenders' names as hints), speaks with Bulbul, and uses a Sarvam model for the understanding fallback. The browser's own speech stays as the fallback on any error or timeout. The key is kept in this browser only and is never committed. With it on, her audio is sent to Sarvam to be transcribed. Settings also offers Marathi and Kannada: her words are translated to Hindi for the rules and Gawah's lines are translated back and spoken, with her own words sealed in the evidence. Buttons and live call recording stay Hindi.
 
 ## How to run
 

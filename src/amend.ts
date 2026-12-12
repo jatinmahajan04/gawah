@@ -4,6 +4,7 @@
 import type { AmendKind, Amendment, Complaint } from './types';
 import { normalizeHi } from './parse/numbers';
 import { buildChain, extendChain, sealOf } from './evidence';
+import { ownWords } from './language';
 
 const norm = (s: string) => normalizeHi(s).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 const phrases = (list: string) => list.split('|').map(norm);
@@ -80,8 +81,10 @@ export async function amendComplaint(c: Complaint, text: string, now: Date, hint
     kind: atLeast(classifyAmendment(text), hint),
     daysAfter: daysBetween(c.createdAt, now),
   };
+  const own = ownWords(a.text);
   const drafts = [
     { at: a.at, who: 'borrower' as const, kind: 'amendment' as const, text: a.text },
+    ...(own ? [{ at: a.at, who: 'borrower' as const, kind: 'amendment' as const, text: own }] : []),
     { at: a.at, who: 'borrower' as const, kind: 'confirm' as const, text: 'हाँ' },
   ];
   const chain = c.chain?.length ? await extendChain(c.chain, drafts) : await buildChain(drafts);

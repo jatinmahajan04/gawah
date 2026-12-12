@@ -3,7 +3,8 @@
 // and its text stays as a fallback, so a slow or failed Sarvam call never loses a turn.
 import type { ListenResult } from '../types';
 import type { ListenHandle } from './listen';
-import { getSarvamKey, synthesize, transcribe, SARVAM_MAX_AUDIO_MS } from '../sarvam';
+import { getSarvamKey, synthesize, transcribe, translate, SARVAM_MAX_AUDIO_MS } from '../sarvam';
+import { activeLang, directAnswer, rememberLine, rememberOriginal, type Lang } from '../language';
 import { speak as browserSpeak, cancelSpeech as browserCancel, type SpeakOptions } from './speak';
 
 // ---------- listening ----------
@@ -38,18 +39,31 @@ export function mergeTranscript(base: ListenResult, text: string | null): Listen
   return { kind: 'speech', alternatives: [{ transcript: text, confidence: 0.95 }, ...base.alternatives.filter((a) => a.transcript !== text)] };
 }
 
+/** Her Marathi or Kannada turned into the Hindi the rules read; unchanged if translation fails. */
+export async function toHindi(heard: ListenResult, saaras: string | null, lang: Lang): Promise<ListenResult> {
+  if (heard.kind !== 'speech') return heard;
+  const own = saaras ?? heard.alternatives[0]?.transcript;
+  if (!own) return heard;
+  const hindi = directAnswer(own) ?? (await translate(own, lang, 'hi-IN'));
+  if (!hindi) return heard;
+  rememberOriginal(hindi, own);
+  return { kind: 'speech', alternatives: [{ transcript: hindi, confidence: 0.95 }] };
+}
+
 /** Wrap one browser listening turn. Without a key this returns the browser's handle untouched. */
 export function listenWithSarvam(start: () => ListenHandle, keyterms: () => string[]): ListenHandle {
   if (!getSarvamKey()) return start();
+  const lang = activeLang();
   const recording = startRecorder().catch(() => null);
   const base = start();
   let aborted = false;
   const result = base.result.then(async (r): Promise<ListenResult> => {
     const rec = await recording;
     const clip = await rec?.stop();
-    if (aborted || r.kind !== 'speech' || !clip) return r;
-    const text = await transcribe(clip, keyterms());
-    return aborted ? { kind: 'aborted' } : mergeTranscript(r, text);
+    if (aborted || r.kind !== 'speech') return r;
+    const text = clip ? await transcribe(clip, keyterms(), { lang }) : null;
+    const out = lang === 'hi-IN' ? mergeTranscript(r, text) : await toHindi(r, text, lang);
+    return aborted ? { kind: 'aborted' } : out;
   });
   return {
     result,
@@ -89,8 +103,17 @@ export async function speakWithSarvam(text: string, opts: SpeakOptions = {}): Pr
   cancelSarvam();
   const mine = turn;
   const voice = opts.voice === 'lender' ? 'lender' : 'gawah';
-  const id = `${voice}:${text}`;
-  const audio = cache.get(id) ?? (await synthesize(text, voice));
+  const lang = activeLang();
+  let line = text;
+  if (lang !== 'hi-IN') {
+    const other = await translate(text, 'hi-IN', lang);
+    if (mine !== turn) return;
+    if (!other) return browserSpeak(text, opts); // could not translate: say it in Hindi
+    line = other;
+    rememberLine(text, lang, other);
+  }
+  const id = `${lang}:${voice}:${line}`;
+  const audio = cache.get(id) ?? (await synthesize(line, voice, { lang }));
   if (mine !== turn) return; // interrupted while the audio was being made
   if (audio) {
     cache.set(id, audio);

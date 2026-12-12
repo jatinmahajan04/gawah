@@ -1,6 +1,6 @@
 import type { Alternative, ListenResult } from '../types';
 
-export type ListenLang = 'hi-IN' | 'en-IN';
+export type ListenLang = 'hi-IN' | 'en-IN' | 'mr-IN' | 'kn-IN';
 /** long: she is telling a story; keep listening through pauses and finish after LONG_PAUSE_MS of quiet. */
 export type ListenOptions = { lang?: ListenLang; silenceMs?: number; long?: boolean };
 export type ListenHandle = { result: Promise<ListenResult>; abort(): void };

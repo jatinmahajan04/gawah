@@ -1,5 +1,5 @@
 // Screen bodies: letter, complaints list, recorded calls, settings, debug box, start overlay.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Drawer } from '@lucasmarkes/hairline/react';
 import type { Complaint } from '../types';
@@ -11,7 +11,8 @@ import { statusLabel } from '../amend';
 import { receiptCode } from '../receipts';
 import { brokenRules } from '../rules';
 import { getLlmConfig, getLlmField, setLlmConfig } from '../llm';
-import { getSarvamKey, setSarvamKey } from '../sarvam';
+import { LANGS, chosenLang, setLang, type Lang } from '../language';
+import { getSarvamKey, maskedKey, sarvamError, setSarvamKey, synthesize, translate } from '../sarvam';
 import { pushDebugLowConfidence, pushDebugSilence, pushDebugText } from '../speech';
 import { RuleList } from './Parts';
 import { CheckIcon, DocIcon, GawahMark, MicIcon, MoonIcon, PhoneIcon, PlayIcon, SunIcon, UnsureIcon, CrossIcon } from './Icons';
@@ -271,6 +272,22 @@ export function CallScreen({ call, active, onBack, onStop }: { call: CallView; a
 function SarvamSettings() {
   const [key, setKey] = useState(getSarvamKey);
   const [on, setOn] = useState(() => Boolean(getSarvamKey()));
+  const [test, setTest] = useState('');
+  const [lang, setLangState] = useState<Lang>(chosenLang);
+  const tryVoice = async () => {
+    setTest('जाँच रहे हैं…');
+    const hello = 'नमस्ते, मैं गवाह हूँ। यह सर्वम की आवाज़ है।';
+    const line = lang === 'hi-IN' ? hello : await translate(hello, 'hi-IN', lang);
+    if (!line) return setTest(`अनुवाद नहीं हुआ: ${sarvamError() || 'no key saved'}`);
+    const audio = await synthesize(line, 'gawah', { lang });
+    if (!audio) return setTest(`नहीं चली: ${sarvamError() || 'no key saved'}`);
+    try {
+      await new Audio(`data:audio/mpeg;base64,${audio}`).play();
+      setTest('Sarvam की आवाज़ चल रही है');
+    } catch (e) {
+      setTest(`आवाज़ नहीं बजी: ${String(e)}`);
+    }
+  };
   return (
     <section className="panel">
       <h2 className="section-title">Sarvam आवाज़</h2>
@@ -279,8 +296,13 @@ function SarvamSettings() {
       </p>
       <input
         className="field"
-        type="password"
+        type="text"
         autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        name="sarvam-subscription"
+        style={{ WebkitTextSecurity: 'disc' } as CSSProperties}
         aria-label="Sarvam API key"
         placeholder="Sarvam API key"
         value={key}
@@ -293,12 +315,50 @@ function SarvamSettings() {
         data-testid="settings-sarvam-save"
         onClick={() => {
           setSarvamKey(key);
-          setOn(Boolean(key.trim()));
+          setKey(getSarvamKey());
+          setOn(Boolean(getSarvamKey()));
+          setTest('');
         }}
       >
         सहेजें
       </button>
-      {on && <p className="panel__ok">Sarvam चालू है</p>}
+      {on && (
+        <>
+          <label className="panel__hint" htmlFor="settings-lang">
+            आपकी भाषा
+          </label>
+          <select
+            id="settings-lang"
+            className="field"
+            data-testid="settings-lang"
+            value={lang}
+            onChange={(e) => {
+              const v = e.target.value as Lang;
+              setLang(v);
+              setLangState(v);
+              setTest('');
+            }}
+          >
+            {Object.entries(LANGS).map(([code, name]) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <p className="panel__ok">Sarvam चालू है</p>
+          <p className="panel__hint" lang="en">
+            Saved key: {maskedKey(getSarvamKey())}
+          </p>
+          <button type="button" className="big-btn big-btn--ghost" data-testid="settings-sarvam-test" onClick={() => void tryVoice()}>
+            आवाज़ जाँचें
+          </button>
+          {test && (
+            <p className="panel__hint" data-testid="settings-sarvam-result" role="status">
+              {test}
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }

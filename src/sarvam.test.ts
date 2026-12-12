@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SARVAM_CHAT_URL, SARVAM_STT_URL, SARVAM_TTS_URL, synthesize, transcribe } from './sarvam';
+import { SARVAM_CHAT_URL, SARVAM_STT_URL, SARVAM_TTS_URL, cleanKey, maskedKey, sarvamError, synthesize, transcribe } from './sarvam';
 import { mergeTranscript } from './speech/sarvam';
 import { getLlmConfig } from './llm';
 
@@ -62,5 +62,38 @@ describe('falling back', () => {
     const store: Record<string, string> = { 'gawah:sarvamKey': 'k' };
     vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null });
     expect(getLlmConfig()).toEqual({ key: 'k', url: SARVAM_CHAT_URL, model: 'sarvam-105b-conversations' });
+  });
+});
+
+describe('telling why it failed', () => {
+  it('a refused voice falls back to Bulbul v3; a refused key is reported and not retried', async () => {
+    const models: string[] = [];
+    const out = await synthesize('नमस्ते', 'gawah', {
+      key: 'k',
+      fetchImpl: async (_u, init) => {
+        const model = JSON.parse(String(init.body)).model as string;
+        models.push(model);
+        return model === 'bulbul:v3' ? reply({ audios: ['QUJD'] }) : reply({ error: { code: 'invalid_request_error', message: 'bad speaker' } }, 400);
+      },
+    });
+    expect([out, models]).toEqual(['QUJD', ['bulbul:v4-flash', 'bulbul:v3']]);
+
+    let calls = 0;
+    await synthesize('नमस्ते', 'gawah', {
+      key: 'k',
+      fetchImpl: async () => {
+        calls++;
+        return reply({ error: { code: 'invalid_api_key_error', message: 'wrong key' } }, 403);
+      },
+    });
+    expect([calls, sarvamError()]).toEqual([1, '403 invalid_api_key_error: wrong key']);
+  });
+});
+
+describe('pasted keys', () => {
+  it('are cleaned of quotes, spaces and prefixes, and shown only masked', () => {
+    for (const raw of [' sk_abc123xyz ', '"sk_abc123xyz"', 'Bearer sk_abc123xyz', 'SARVAM_API_KEY=sk_abc123xyz', 'sk_abc123​xyz\n'])
+      expect(cleanKey(raw)).toBe('sk_abc123xyz');
+    expect(maskedKey('sk_abc123xyz')).toBe('sk_…xyz, 12 characters');
   });
 });

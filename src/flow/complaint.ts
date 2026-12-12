@@ -4,6 +4,7 @@ import { QUESTIONS, wantsToStop, answerForSlot, datetimeOpen, datetimeQuestion, 
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
+import { ownWords } from '../language';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint, readBackText } from '../complaint';
 import { answerQuestion, findComplaint, getConsent, loadStore, sameName, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
@@ -159,6 +160,9 @@ const logHer = (d: ComplaintData, fx: Effects, kind: EvidenceDraft['kind'], text
   if (!text) return;
   const ruleIds = kind === 'statement' || kind === 'answer' ? ruleTags(text) : [];
   d.log.push({ at: fx.now().toISOString(), who: 'borrower', kind, text, ...(ruleIds.length ? { ruleIds } : {}) });
+  // Spoken in another language: her own words are sealed beside the Hindi translation.
+  const own = ownWords(text);
+  if (own) d.log.push({ at: fx.now().toISOString(), who: 'borrower', kind, text: own });
 };
 
 const now = (fx: Effects) => fx.now();

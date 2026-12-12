@@ -1,5 +1,6 @@
 // Small shared UI pieces: conversation log, caption, mic, yes/no buttons, rule list.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { activeLang, langVersion, shown, subscribeLang } from '../language';
 import type { RuleResult } from '../types';
 import type { LogLine, Snapshot } from '../flow/types';
 import { CheckIcon, CrossIcon, GawahMark, MicIcon, PhoneIcon, SpeakerIcon, UnsureIcon } from './Icons';
@@ -9,6 +10,7 @@ const TESTID: Record<LogLine['who'], string> = { gawah: 'gawah-line', user: 'use
 /** Every spoken line (Gawah, her, the simulated lender), newest at the bottom. */
 export function Conversation({ log, hidden, echo }: { log: LogLine[]; hidden?: boolean; echo?: string }) {
   const end = useRef<HTMLDivElement>(null);
+  useSyncExternalStore(subscribeLang, langVersion);
   useEffect(() => {
     // Scroll only the phone's own content box: scrollIntoView would drag the whole page along.
     const box = end.current?.closest('.content');
@@ -29,7 +31,7 @@ export function Conversation({ log, hidden, echo }: { log: LogLine[]; hidden?: b
               <PhoneIcon size={20} />
             </span>
           )}
-          <span className="bubble__text">{l.text}</span>
+          <span className="bubble__text">{shown(l.text, l.who)}</span>
         </div>
       ))}
       <div ref={end} />
@@ -39,6 +41,7 @@ export function Conversation({ log, hidden, echo }: { log: LogLine[]; hidden?: b
 
 /** The latest spoken line, big, always on screen. */
 export function Caption({ snap }: { snap: Snapshot }) {
+  useSyncExternalStore(subscribeLang, langVersion);
   const c = snap.caption;
   return (
     <div
@@ -48,7 +51,9 @@ export function Caption({ snap }: { snap: Snapshot }) {
       aria-live="polite"
     >
       <span className="caption__icon">{c?.who === 'lender' ? <PhoneIcon size={26} /> : <GawahMark size={26} />}</span>
-      <p className="caption__text">{c?.text ?? 'गवाह'}</p>
+      <p className="caption__text" lang={activeLang()}>
+        {c ? shown(c.text, c.who) : 'गवाह'}
+      </p>
     </div>
   );
 }
