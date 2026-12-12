@@ -4,7 +4,7 @@ test('one link holds both sides: the real app and the real regulator desk, as tw
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('has a witness');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Her words');
   await expect(page.getByTestId('app')).toBeVisible();
   await expect(page.getByTestId('start')).toBeVisible();
   await expect(page.getByTestId('regulator')).toHaveCount(0);
@@ -19,19 +19,18 @@ test('one link holds both sides: the real app and the real regulator desk, as tw
   expect(errors).toEqual([]);
 });
 
-test('the seal section verifies, and the hour can be changed from the keyboard', async ({ page }) => {
+test('the seal verifies, the rule cards turn over, and there is no tamper control', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Verify the seal' }).click();
   await expect(page.locator('.sx-out')).toContainText('Seal intact');
-  const hour = page.getByRole('slider', { name: 'Drag to change the hour of the call' });
-  await hour.focus();
-  await hour.press('Home');
-  await expect(page.locator('#hour-en')).toHaveText('Breaks RBI’s call-hours rule');
-  await hour.press('PageUp');
-  await hour.press('PageUp');
-  await hour.press('PageUp');
-  await hour.press('PageUp');
-  await expect(page.locator('#hour-en')).toHaveText('Within RBI’s hours');
+  const card = page.getByRole('button', { name: /फ़ोन कब आया/ });
+  await card.click();
+  await expect(page.locator('.sx-card').first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('body')).not.toContainText(/tamper/i);
+  await page.getByRole('button', { name: 'Show the route' }).click();
+  expect(errors).toEqual([]);
 });
 
 test('on a narrow screen nothing scrolls sideways', async ({ page }) => {

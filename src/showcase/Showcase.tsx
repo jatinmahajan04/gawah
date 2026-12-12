@@ -1,7 +1,7 @@
 // The one-link showcase: the hour drawn as light, then the real borrower app and the real regulator desk
 // as two tabs, the seal of the latest complaint, the route past the lender and the four RBI rules.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Loupe, Sieve } from '@lucasmarkes/hairline/react';
+import { Loupe } from '@lucasmarkes/hairline/react';
 import App from '../App';
 import Regulator from '../components/Regulator';
 import { runner } from '../runtime';
@@ -11,8 +11,7 @@ import { buildChain, shortHash, verifyChain } from '../evidence';
 import { brokenRules } from '../rules';
 import { formatDateTimeHi } from '../parse/datetime';
 import type { Complaint, EvidenceItem } from '../types';
-import { initHour } from './hour';
-import { initCoin } from './coin';
+import type * as Scenes from './scenes';
 import './showcase.css';
 
 type Tab = 'phone' | 'desk';
@@ -106,98 +105,236 @@ function Found({ c }: { c?: Complaint }) {
 }
 
 const ITEM: Record<EvidenceItem['kind'], string> = {
-  statement: 'Her words',
-  answer: 'Her answer',
-  readback: 'The read-back',
-  confirm: 'Her yes',
-  line: 'A call line',
-  audio: 'The recording',
-  amendment: 'A later change',
-  assist: 'An AI-assist note',
+  statement: 'उनके शब्द',
+  answer: 'उनका जवाब',
+  readback: 'पढ़कर सुनाया',
+  confirm: 'उनकी हाँ',
+  line: 'कॉल की बात',
+  audio: 'रिकॉर्डिंग',
+  amendment: 'बाद का बदलाव',
+  assist: 'AI की मदद',
 };
 
 const SAMPLE_AT = '2026-12-11T10:00:00.000Z';
 
-/** The hash chain of the latest complaint (or a sample one), checked with the same code the desk uses. */
-function Seal({ c }: { c?: Complaint }) {
+/** Build a 3D scene on a canvas once three.js has loaded; without WebGL the page's text carries on alone. */
+function useScene<T extends { dispose(): void }>(make: (m: typeof Scenes, cv: HTMLCanvasElement) => T) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [scene, setScene] = useState<T>();
+  const [failed, setFailed] = useState(false);
+  const factory = useRef(make);
+  useEffect(() => {
+    let live = true;
+    let made: T | undefined;
+    void import('./scenes')
+      .then(async (m) => {
+        await m.fontsReady();
+        if (!live || !canvas.current) return;
+        made = factory.current(m, canvas.current);
+        setScene(made);
+      })
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+      made?.dispose();
+      setScene(undefined);
+    };
+  }, []);
+  return { canvas, scene, failed };
+}
+
+/** First screen: the sealed record of the latest complaint (or a sample one) as a chain to turn and check. */
+function Hero({ c, open }: { c?: Complaint; open: (t: Tab) => void }) {
   const [sample, setSample] = useState<EvidenceItem[]>([]);
-  // A verdict belongs to the chain it was computed for.
-  const [checked, setChecked] = useState<{ head: string; text: string }>({ head: '', text: '' });
+  // A verdict belongs to the chain it was checked on; a newer complaint clears it.
+  const [checked, setChecked] = useState({ head: '', text: '' });
   useEffect(() => {
     void buildChain([
-      { at: SAMPLE_AT, who: 'borrower', kind: 'statement', text: 'कल रात 10 बजे एजेंट ने कहा, घर आकर सबके सामने बेइज़्ज़ती करेंगे' },
+      { at: SAMPLE_AT, who: 'borrower', kind: 'statement', text: 'घर आकर सबके सामने बेइज़्ज़ती करेंगे' },
       { at: SAMPLE_AT, who: 'borrower', kind: 'answer', text: 'मेरे भाई को भी फ़ोन किया' },
-      { at: SAMPLE_AT, who: 'gawah', kind: 'readback', text: 'आपकी शिकायत पढ़कर सुनाई' },
-      { at: SAMPLE_AT, who: 'borrower', kind: 'confirm', text: 'हाँ' },
+      { at: SAMPLE_AT, who: 'gawah', kind: 'readback', text: 'तीन नियम टूटे। भेज दूँ?' },
+      { at: SAMPLE_AT, who: 'borrower', kind: 'confirm', text: 'हाँ, भेज दो' },
     ]).then(setSample);
   }, []);
   const chain = c?.chain?.length ? c.chain : sample;
-  const head = chain.at(-1)?.hash ?? '';
-  const verdict = checked.head === head ? checked.text : '';
+  const head = chain.at(-1)?.hash;
+  const { canvas, scene, failed } = useScene((m, cv) => m.chainScene(cv));
+
   useEffect(() => {
-    if (!head) return;
-    (window as unknown as { gawahSeal?: string }).gawahSeal = head;
-    dispatchEvent(new CustomEvent('gawah:seal', { detail: head }));
-  }, [head]);
+    if (!scene || !head) return;
+    scene.set(chain.slice(-5).map((it) => ({ label: ITEM[it.kind], text: it.text, hash: shortHash(it.hash) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, head]);
+  const verdict = checked.head === head ? checked.text : '';
+
   const verify = async () => {
-    dispatchEvent(new Event('gawah:verify'));
+    scene?.sweep();
+    const setVerdict = (text: string) => setChecked({ head: head ?? '', text });
     if (c?.chain?.length) {
       const r = await checkSeal(c, receiptsFor(c.ref));
-      setChecked({ head, text: r.status === 'intact' ? 'Seal intact. Matches the regulator’s receipt from filing' : 'Seal broken. It does not match what the regulator received' });
+      setVerdict(r.status === 'intact' ? 'Seal intact. Matches the regulator’s receipt from filing' : 'Seal broken. It does not match what the regulator received');
     } else {
-      setChecked({ head, text: (await verifyChain(chain)).ok ? 'Seal intact. Every link recomputes' : 'Seal broken' });
+      setVerdict((await verifyChain(chain)).ok ? 'Seal intact. Every link recomputes' : 'Seal broken');
     }
   };
+
   return (
-    <section className="sx-seal" id="seal" aria-labelledby="sx-seal-head">
-      <div className="sx-container sx-seal__grid">
+    <section className="sx-hero" id="top" aria-labelledby="sx-hero-head">
+      <canvas ref={canvas} className="sx-hero__canvas" role="img" aria-label="The sealed record of a complaint as a chain of slabs. Drag to turn it." />
+      <div className="sx-container">
+        <div className="sx-hero__text">
+          <h1 id="sx-hero-head">
+            Her words,
+            <br />
+            locked in
+          </h1>
+          <p className="sx-lead">Every line she speaks is chained to the one before, and RBI keeps the receipt. Drag the chain</p>
+          <div className="sx-actions">
+            <button type="button" className="sx-btn sx-btn--primary" onClick={() => open('phone')}>
+              Try her complaint
+            </button>
+            <button type="button" className="sx-btn sx-btn--night" onClick={() => open('desk')}>
+              Open the regulator’s desk
+            </button>
+          </div>
+        </div>
+      </div>
+      <ol className={failed ? 'sx-record' : 'sx-record sx-record--hidden'} aria-label="The sealed record">
+        {chain.slice(-5).map((it) => (
+          <li key={it.seq}>
+            <span lang="hi">{ITEM[it.kind]}</span> <span lang="hi">{it.text}</span> <code>{shortHash(it.hash)}</code>
+          </li>
+        ))}
+      </ol>
+      <div className="sx-verdict">
+        <p className="sx-out" aria-live="polite">
+          {verdict || (c?.chain?.length ? `The seal of ${c.ref}, filed in this browser` : 'A sample seal. File a complaint and yours appears here')}
+        </p>
+        <button className="sx-btn sx-btn--lit" type="button" onClick={() => void verify()}>
+          Verify the seal
+        </button>
+      </div>
+    </section>
+  );
+}
+
+const CHECKS = [
+  'Identity from this phone (demo)',
+  'Active loan with the lender (demo)',
+  'Match with the phone’s call log',
+  'Evidence grade: day, time or a recording',
+  'A clear yes to the whole read-back',
+  'RBI’s own match with the lender’s recording',
+];
+const CHECK_ORDER = ['identity', 'loan', 'call', 'evidence', 'consistency', 'corroboration'];
+
+/** The six checks, as rings coloured by what passed for the latest complaint. */
+function Checks({ c }: { c?: Complaint }) {
+  const [step, setStep] = useState(0);
+  const { canvas, scene } = useScene((m, cv) => m.ringsScene(cv, setStep));
+  useEffect(() => {
+    const checks = c?.verification?.checks;
+    if (scene && checks) scene.set(CHECK_ORDER.map((id) => checks.find((k) => k.id === id)?.status === 'pass'));
+  }, [scene, c]);
+  return (
+    <section className="sx-checks" aria-labelledby="sx-checks-head">
+      <div className="sx-container sx-two">
         <div>
-          <h2 className="sx-h2" id="sx-seal-head">
-            Change a word, and RBI knows
+          <h2 className="sx-h2" id="sx-checks-head">
+            Six checks, pulled apart
           </h2>
-          <p className="sx-lead">Each line is hashed into the next, and RBI keeps the last hash as a receipt.</p>
-          <ol className="sx-chain">
-            {chain.slice(-5).map((it) => (
-              <li key={it.seq}>
-                <span>{ITEM[it.kind]}</span>
-                <code>{shortHash(it.hash)}</code>
+          <p className="sx-lead">Turn the stack. Each ring is one thing Gawah verifies before anything leaves her phone. Gold means still pending</p>
+          <ol className="sx-list">
+            {CHECKS.map((t, i) => (
+              <li key={t} className={i === step ? 'on' : undefined}>
+                {t}
               </li>
             ))}
           </ol>
-          <button className="sx-btn sx-btn--primary" type="button" onClick={() => void verify()}>
-            Verify the seal
-          </button>
-          <p className="sx-out" aria-live="polite">
-            {verdict || (c?.chain?.length ? `The seal of ${c.ref}, filed in this browser` : 'A sample seal, computed in this browser')}
-          </p>
         </div>
-        <div className="sx-coin">
-          <canvas
-            id="coin"
-            tabIndex={0}
-            role="img"
-            aria-label="The seal as a machined metal disc with the complaint’s hash engraved around गवाह. Drag or use the arrow keys to turn it."
-          />
+        <div className="sx-box">
+          <canvas ref={canvas} role="img" aria-label="Six rings, one for each check" />
         </div>
       </div>
     </section>
   );
 }
 
-const RULES = [
-  ['Calls only 9 am to 6 pm', 'सुबह 9 बजे से पहले या शाम 6 बजे के बाद फ़ोन नहीं'],
-  ['No threats or abuse', 'धमकी, गाली या बेइज़्ज़ती नहीं'],
-  ['No calls to family or neighbours', 'घरवालों, रिश्तेदारों या पड़ोसियों को फ़ोन या बताना नहीं'],
-  ['No repeated calls', 'बार-बार फ़ोन करके परेशान करना नहीं'],
-];
+/** Over the lender: replays whenever a new complaint is filed. */
+function Route({ c }: { c?: Complaint }) {
+  const { canvas, scene } = useScene((m, cv) => m.routeScene(cv));
+  const filed = c?.verification && c.verification.tier !== 3 ? c.ref : '';
+  useEffect(() => {
+    if (scene && filed) scene.send();
+  }, [scene, filed]);
+  return (
+    <section className="sx-route" aria-labelledby="sx-route-head">
+      <div className="sx-container">
+        <h2 className="sx-h2" id="sx-route-head">
+          Over the lender, never through them
+        </h2>
+        <p className="sx-lead">They could punish her for complaining, so they are told nothing. Turn the scene</p>
+        <div className="sx-box sx-box--wide">
+          <canvas ref={canvas} role="img" aria-label="Her phone, a wall standing for the lender, and the RBI Ombudsman. The complaint flies over the wall." />
+          <button type="button" className="sx-btn sx-btn--lit" onClick={() => scene?.send()}>
+            Show the route
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
 
-/** The path from her phone to the regulator, drawn as threads that pass over the lender. */
-function threads() {
-  return Array.from({ length: 13 }, (_, i) => {
-    const s = i / 12 - 0.5;
-    const d = `M 130 ${268 + s * 20} C ${360 + s * 90} ${30 + s * 130}, ${560 - s * 60} ${-10 + s * 40}, 656 ${60 + s * 70} S ${960 + s * 110} ${90 - s * 150}, 1182 ${268 - s * 20}`;
-    return <path key={i} d={d} style={{ opacity: 0.75 - Math.abs(s) * 1.1 }} />;
-  });
+const CARDS = [
+  { id: 1, ask: 'फ़ोन कब आया?', sample: 'रात 10 बजे, नियम टूटा', en: 'Calls only 9 am to 6 pm' },
+  { id: 2, ask: 'क्या धमकी दी?', sample: 'बेइज़्ज़ती की धमकी', en: 'No threats or abuse' },
+  { id: 3, ask: 'घर में किसी से बात?', sample: 'भाई को फ़ोन किया', en: 'No contacting family' },
+  { id: 4, ask: 'बार-बार फ़ोन?', sample: 'इस बार नहीं', en: 'No repeated calls' },
+];
+const RESULT = { fail: 'नियम टूटा', pass: 'नियम ठीक', unsure: 'पता नहीं' };
+
+/** The four rules as cards that turn over: the latest complaint's result, or the sample sentence's. */
+function Rules({ c }: { c?: Complaint }) {
+  const [turned, setTurned] = useState<number[]>([]);
+  return (
+    <section className="sx-rulesec" aria-labelledby="sx-rules-head">
+      <div className="sx-container">
+        <h2 className="sx-h2" id="sx-rules-head">
+          She just talks
+        </h2>
+        <p className="sx-say" lang="hi">
+          <mark>कल रात 10 बजे</mark> <mark>सवेरा फाइनेंस</mark> के एजेंट ने कहा, <mark>घर आकर सबके सामने बेइज़्ज़ती करेंगे</mark>। <mark>मेरे भाई को भी फ़ोन किया</mark>।
+        </p>
+        <p className="sx-lead">Four RBI rules decide. An optional AI only helps hear unclear speech, and she confirms every word</p>
+        <div className="sx-cards">
+          {CARDS.map((k) => {
+            const rule = c?.rules.find((r) => r.id === k.id);
+            const on = turned.includes(k.id);
+            const broken = rule ? rule.status === 'fail' : k.id !== 4;
+            const unsure = rule?.status === 'unsure';
+            return (
+              <button
+                key={k.id}
+                type="button"
+                className={`sx-card${on ? ' on' : ''}${broken ? ' broken' : ''}${unsure ? ' unsure' : ''}`}
+                aria-pressed={on}
+                onClick={() => setTurned((t) => (on ? t.filter((x) => x !== k.id) : [...t, k.id]))}
+              >
+                <span aria-hidden={on} lang="hi">
+                  {k.ask}
+                  <small lang="en">Tap to check</small>
+                </span>
+                <span aria-hidden={!on} lang="hi">
+                  {rule ? RESULT[rule.status] : k.sample}
+                  <small lang="en">{k.en}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export default function Showcase() {
@@ -206,15 +343,6 @@ export default function Showcase() {
   const latest = useLatest();
   const studio = useRef<HTMLElement>(null);
   const step = stepOf(snap.flow, snap.state, snap.screen);
-
-  useEffect(() => {
-    const stopHour = initHour();
-    const stopCoin = initCoin();
-    return () => {
-      stopHour();
-      stopCoin();
-    };
-  }, []);
 
   const open = (next: Tab) => {
     setTab(next);
@@ -237,7 +365,7 @@ export default function Showcase() {
             <button type="button" onClick={() => open('desk')}>
               The regulator’s desk
             </button>
-            <a href="#seal">The seal</a>
+            <a href="#top">The seal</a>
             <a className="sx-btn sx-btn--night" href="tel:14448">
               RBI helpline 14448
             </a>
@@ -245,50 +373,7 @@ export default function Showcase() {
         </div>
       </header>
 
-      <section className="sx-hero" id="top" aria-labelledby="sx-hero-head">
-        <div className="sx-day" aria-hidden="true" />
-        <canvas className="sx-hour" id="hour" role="img" aria-label="One day as a ribbon of light, bright from 9 am to 6 pm, the hours RBI allows recovery calls." />
-        <div className="sx-container">
-          <div className="sx-hero__text">
-            <h1 id="sx-hero-head">
-              The 10 pm call
-              <br />
-              has a witness
-            </h1>
-            <p className="sx-lead">She speaks Hindi. Gawah checks RBI’s rules and files her complaint.</p>
-            <div className="sx-actions">
-              <button type="button" className="sx-btn sx-btn--primary" onClick={() => open('phone')}>
-                Try her complaint
-              </button>
-              <button type="button" className="sx-btn sx-btn--night" onClick={() => open('desk')}>
-                Open the regulator’s desk
-              </button>
-            </div>
-          </div>
-        </div>
-        <span className="hour-mark" data-hour="9">
-          <i />
-          <b>9 am</b>
-        </span>
-        <span className="hour-mark" data-hour="18">
-          <i />
-          <b>6 pm</b>
-        </span>
-        <span className="sx-leadline" id="hour-line" aria-hidden="true" />
-        <div className="sx-readout" id="hour-out" aria-live="polite">
-          <b id="hour-time">10 pm</b>
-          <span id="hour-hi" lang="hi">
-            शाम 6 बजे के बाद फ़ोन
-          </span>
-          <span id="hour-en">Breaks RBI’s call-hours rule</span>
-        </div>
-        <button className="sx-cap" id="hour-cap" type="button" role="slider" aria-label="Drag to change the hour of the call" aria-valuemin={6} aria-valuemax={24} aria-valuenow={22} aria-valuetext="10 pm">
-          <span className="sx-cap__tip">Drag the hour</span>
-        </button>
-        <button className="sx-hold" id="hour-pause" type="button">
-          Hold the light still
-        </button>
-      </section>
+      <Hero c={latest} open={open} />
 
       <section className="sx-studio" ref={studio} aria-labelledby="sx-studio-head">
         <div className="sx-container">
@@ -329,55 +414,9 @@ export default function Showcase() {
         </div>
       </section>
 
-      <Seal c={latest} />
-
-      <section className="sx-route" aria-labelledby="sx-route-head">
-        <div className="sx-container">
-          <h2 className="sx-h2" id="sx-route-head">
-            Straight past the lender
-          </h2>
-          <p className="sx-lead">They could punish her for complaining, so they are never told.</p>
-          <figure className="sx-path" aria-label="The sealed complaint goes from her phone to the RBI Ombudsman and passes over the lender, who is told nothing.">
-            <svg viewBox="0 0 1312 420" aria-hidden="true">
-              {threads()}
-            </svg>
-            <div className="sx-slab sx-slab--her">
-              <b>Her phone</b>
-              <span>Sealed here</span>
-            </div>
-            <div className="sx-slab sx-slab--lender">
-              <b lang="hi">सवेरा फाइनेंस</b>
-              <span>Told nothing</span>
-            </div>
-            <div className="sx-slab sx-slab--rbi">
-              <b>RBI Ombudsman</b>
-              <span>Keeps a receipt</span>
-            </div>
-          </figure>
-        </div>
-      </section>
-
-      <section className="sx-rulesec" aria-labelledby="sx-rules-head">
-        <div className="sx-container sx-rulesec__grid">
-          <div>
-            <h2 className="sx-h2" id="sx-rules-head">
-              Four RBI rules decide
-            </h2>
-            <p className="sx-lead">An optional AI only helps hear unclear speech, and she confirms every word.</p>
-            <div className="sx-figure sx-figure--sieve">
-              <Sieve label="Three sieves stacked, one for each stage of checking" />
-            </div>
-          </div>
-          <ul className="sx-rows">
-            {RULES.map(([en, hi]) => (
-              <li key={en}>
-                <h3>{en}</h3>
-                <p lang="hi">{hi}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <Rules c={latest} />
+      <Checks c={latest} />
+      <Route c={latest} />
 
       <footer className="sx-foot">
         <div className="sx-container">
