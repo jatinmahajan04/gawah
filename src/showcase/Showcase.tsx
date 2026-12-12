@@ -116,6 +116,7 @@ const ITEM: Record<EvidenceItem['kind'], string> = {
 };
 
 const SAMPLE_AT = '2026-12-11T10:00:00.000Z';
+const FORGED = 'एजेंट ने बस EMI याद दिलाया';
 
 /** Build a 3D scene on a canvas once three.js has loaded; without WebGL the page's text carries on alone. */
 function useScene<T extends { dispose(): void }>(make: (m: typeof Scenes, cv: HTMLCanvasElement) => T) {
@@ -143,8 +144,36 @@ function useScene<T extends { dispose(): void }>(make: (m: typeof Scenes, cv: HT
   return { canvas, scene, failed };
 }
 
-/** First screen: the sealed record of the latest complaint (or a sample one) as a chain to turn and check. */
-function Hero({ c, open }: { c?: Complaint; open: (t: Tab) => void }) {
+/** First screen: what Gawah is, over her voice drawn as a field that answers the cursor. */
+function Intro({ open }: { open: (t: Tab) => void }) {
+  const { canvas } = useScene((m, cv) => m.voiceScene(cv));
+  return (
+    <section className="sx-intro" id="top" aria-labelledby="sx-hero-head">
+      <canvas ref={canvas} className="sx-intro__canvas" role="img" aria-label="Her voice drawn as rings of bars with her words circling. Move over it, or tap." />
+      <div className="sx-intro__text">
+        <p className="sx-intro__name" lang="hi">
+          गवाह
+        </p>
+        <h1 id="sx-hero-head">She can’t read the form. So she just talks</h1>
+        <p className="sx-lead">
+          Gawah is a voice witness for microfinance borrowers facing harassment from loan recovery agents. She speaks in Hindi, Gawah checks RBI’s rules, and the complaint goes to the RBI Ombudsman. The lender is never told
+        </p>
+        <div className="sx-actions">
+          <button type="button" className="sx-btn sx-btn--lit" onClick={() => open('phone')}>
+            Try her complaint
+          </button>
+          <button type="button" className="sx-btn sx-btn--night" onClick={() => open('desk')}>
+            Open the regulator’s desk
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The sealed record of the latest complaint (or a sample one) as a chain to turn, check and try to change. */
+function Chain({ c }: { c?: Complaint }) {
+  const [cut, setCut] = useState({ head: '', at: -1 });
   const [sample, setSample] = useState<EvidenceItem[]>([]);
   // A verdict belongs to the chain it was checked on; a newer complaint clears it.
   const [checked, setChecked] = useState({ head: '', text: '' });
@@ -158,11 +187,31 @@ function Hero({ c, open }: { c?: Complaint; open: (t: Tab) => void }) {
   }, []);
   const chain = c?.chain?.length ? c.chain : sample;
   const head = chain.at(-1)?.hash;
-  const { canvas, scene, failed } = useScene((m, cv) => m.chainScene(cv));
+  const tap = useRef<(i: number) => void>(() => {});
+  const { canvas, scene, failed } = useScene((m, cv) => m.chainScene(cv, (i) => tap.current(i)));
+  const shown = chain.slice(-5);
+  const slabs = () => shown.map((it) => ({ label: ITEM[it.kind], text: it.text, hash: shortHash(it.hash) }));
+  const broken = cut.head === head ? cut.at : -1;
+
+  // A demonstration on screen only: the saved complaint is not touched.
+  const change = async (i: number) => {
+    const at = Math.max(0, Math.min(shown.length - 1, i));
+    const forged = await buildChain(shown.map(({ at: when, who, kind, text }, k) => ({ at: when, who, kind, text: k === at ? FORGED : text })));
+    scene?.restore();
+    scene?.breakAt(at, forged.map((it) => ({ label: ITEM[it.kind], text: it.text, hash: shortHash(it.hash) })));
+    setCut({ head: head ?? '', at });
+  };
+  const restore = () => {
+    scene?.restore();
+    setCut({ head: '', at: -1 });
+  };
+  useEffect(() => {
+    tap.current = (i) => void change(i);
+  });
 
   useEffect(() => {
     if (!scene || !head) return;
-    scene.set(chain.slice(-5).map((it) => ({ label: ITEM[it.kind], text: it.text, hash: shortHash(it.hash) })));
+    scene.set(slabs());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, head]);
   const verdict = checked.head === head ? checked.text : '';
@@ -179,38 +228,31 @@ function Hero({ c, open }: { c?: Complaint; open: (t: Tab) => void }) {
   };
 
   return (
-    <section className="sx-hero" id="top" aria-labelledby="sx-hero-head">
-      <canvas ref={canvas} className="sx-hero__canvas" role="img" aria-label="The sealed record of a complaint as a chain of slabs. Drag to turn it." />
-      <div className="sx-container">
-        <div className="sx-hero__text">
-          <h1 id="sx-hero-head">
-            Her words,
-            <br />
-            locked in
-          </h1>
-          <p className="sx-lead">Every line she speaks is chained to the one before, and RBI keeps the receipt. Drag the chain</p>
-          <div className="sx-actions">
-            <button type="button" className="sx-btn sx-btn--primary" onClick={() => open('phone')}>
-              Try her complaint
-            </button>
-            <button type="button" className="sx-btn sx-btn--night" onClick={() => open('desk')}>
-              Open the regulator’s desk
-            </button>
-          </div>
-        </div>
+    <section className="sx-chainsec" id="seal" aria-labelledby="sx-seal-head">
+      <div className="sx-chainsec__head">
+        <h2 className="sx-h2" id="sx-seal-head">
+          Change one word and the chain breaks
+        </h2>
+        <p className="sx-lead">Every line she speaks is chained to the one before, and RBI keeps the last link as a receipt. Tap any slab to rewrite it</p>
       </div>
+      <canvas ref={canvas} className="sx-chainsec__canvas" role="img" aria-label="The sealed record of a complaint as a chain of slabs. Tap one to change its words." />
       <ol className={failed ? 'sx-record' : 'sx-record sx-record--hidden'} aria-label="The sealed record">
-        {chain.slice(-5).map((it) => (
+        {shown.map((it) => (
           <li key={it.seq}>
             <span lang="hi">{ITEM[it.kind]}</span> <span lang="hi">{it.text}</span> <code>{shortHash(it.hash)}</code>
           </li>
         ))}
       </ol>
-      <div className="sx-verdict">
+      <div className={`sx-verdict${broken >= 0 ? ' sx-verdict--bad' : ''}`}>
         <p className="sx-out" aria-live="polite">
-          {verdict || (c?.chain?.length ? `The seal of ${c.ref}, filed in this browser` : 'A sample seal. File a complaint and yours appears here')}
+          {broken >= 0
+            ? `Seal broken at link ${broken + 1}. RBI’s receipt does not match`
+            : verdict || (c?.chain?.length ? `The seal of ${c.ref}, filed in this browser` : 'A sample seal. File a complaint and yours appears here')}
         </p>
-        <button className="sx-btn sx-btn--lit" type="button" onClick={() => void verify()}>
+        <button className="sx-btn sx-btn--night" type="button" onClick={() => (broken >= 0 ? restore() : void change(0))}>
+          {broken >= 0 ? 'Restore her words' : 'Change her words'}
+        </button>
+        <button className="sx-btn sx-btn--lit" type="button" disabled={broken >= 0} onClick={() => void verify()}>
           Verify the seal
         </button>
       </div>
@@ -238,12 +280,12 @@ function Checks({ c }: { c?: Complaint }) {
   }, [scene, c]);
   return (
     <section className="sx-checks" aria-labelledby="sx-checks-head">
-      <div className="sx-container sx-two">
+      <div className="sx-two">
         <div>
           <h2 className="sx-h2" id="sx-checks-head">
             Six checks, pulled apart
           </h2>
-          <p className="sx-lead">Turn the stack. Each ring is one thing Gawah verifies before anything leaves her phone. Gold means still pending</p>
+          <p className="sx-lead">Sweep your cursor up and down the rings. Each is one thing Gawah verifies before anything leaves her phone. Gold means still pending</p>
           <ol className="sx-list">
             {CHECKS.map((t, i) => (
               <li key={t} className={i === step ? 'on' : undefined}>
@@ -269,11 +311,11 @@ function Route({ c }: { c?: Complaint }) {
   }, [scene, filed]);
   return (
     <section className="sx-route" aria-labelledby="sx-route-head">
-      <div className="sx-container">
+      <div>
         <h2 className="sx-h2" id="sx-route-head">
           Over the lender, never through them
         </h2>
-        <p className="sx-lead">They could punish her for complaining, so they are told nothing. Turn the scene</p>
+        <p className="sx-lead">They could punish her for complaining, so they are told nothing. Drag to look around</p>
         <div className="sx-box sx-box--wide">
           <canvas ref={canvas} role="img" aria-label="Her phone, a wall standing for the lender, and the RBI Ombudsman. The complaint flies over the wall." />
           <button type="button" className="sx-btn sx-btn--lit" onClick={() => scene?.send()}>
@@ -298,7 +340,7 @@ function Rules({ c }: { c?: Complaint }) {
   const [turned, setTurned] = useState<number[]>([]);
   return (
     <section className="sx-rulesec" aria-labelledby="sx-rules-head">
-      <div className="sx-container">
+      <div>
         <h2 className="sx-h2" id="sx-rules-head">
           She just talks
         </h2>
@@ -353,7 +395,7 @@ export default function Showcase() {
   return (
     <div className="sx">
       <header className="sx-bar">
-        <div className="sx-container">
+        <div>
           <a className="sx-mark" href="#top" aria-label="Gawah, home">
             <span lang="hi">गवाह</span>
             <small>Gawah</small>
@@ -365,7 +407,7 @@ export default function Showcase() {
             <button type="button" onClick={() => open('desk')}>
               The regulator’s desk
             </button>
-            <a href="#top">The seal</a>
+            <a href="#seal">The seal</a>
             <a className="sx-btn sx-btn--night" href="tel:14448">
               RBI helpline 14448
             </a>
@@ -373,10 +415,10 @@ export default function Showcase() {
         </div>
       </header>
 
-      <Hero c={latest} open={open} />
+      <Intro open={open} />
 
       <section className="sx-studio" ref={studio} aria-labelledby="sx-studio-head">
-        <div className="sx-container">
+        <div>
           <div className="sx-studio__top">
             <h2 className="sx-h2" id="sx-studio-head">
               Her phone, then their desk
@@ -415,11 +457,12 @@ export default function Showcase() {
       </section>
 
       <Rules c={latest} />
+      <Chain c={latest} />
       <Checks c={latest} />
       <Route c={latest} />
 
       <footer className="sx-foot">
-        <div className="sx-container">
+        <div>
           <p className="sx-foot__line" lang="hi">
             बोलकर शिकायत करें।
             <br />

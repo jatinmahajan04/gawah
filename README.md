@@ -21,7 +21,7 @@ She never types and never reads. Every step works by voice, with large tap butto
 
 ## The one link
 
-The front page is one scrolling site around the real app: the sealed record of your latest complaint as a 3D chain (drag it, verify its seal), the borrower's app and the regulator's desk as two tabs, the four rules as cards that turn over, the six checks as rings, and the route that goes over the lender to the RBI Ombudsman. `?view=app` shows the app alone (for a borrower's phone) and `?view=regulator` the desk alone.
+The front page runs edge to edge around the real app: an introduction over a 3D voice field that answers the cursor, the borrower's app and the regulator's desk as two tabs, the four rules as cards that turn over, the sealed record of your latest complaint as a 3D chain (verify it, or change a word and watch it break; this is a demonstration on screen and the saved complaint is untouched), the six checks as rings, and the route that goes over the lender to the RBI Ombudsman. `?view=app` shows the app alone (for a borrower's phone) and `?view=regulator` the desk alone.
 
 ## Sarvam (optional)
 

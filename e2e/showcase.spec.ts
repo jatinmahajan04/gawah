@@ -4,7 +4,7 @@ test('one link holds both sides: the real app and the real regulator desk, as tw
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Her words');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('she just talks', { ignoreCase: true });
   await expect(page.getByTestId('app')).toBeVisible();
   await expect(page.getByTestId('start')).toBeVisible();
   await expect(page.getByTestId('regulator')).toHaveCount(0);
@@ -19,7 +19,7 @@ test('one link holds both sides: the real app and the real regulator desk, as tw
   expect(errors).toEqual([]);
 });
 
-test('the seal verifies, the rule cards turn over, and there is no tamper control', async ({ page }) => {
+test('the seal verifies and breaks when a word is changed, and the rule cards turn over', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -28,7 +28,10 @@ test('the seal verifies, the rule cards turn over, and there is no tamper contro
   const card = page.getByRole('button', { name: /फ़ोन कब आया/ });
   await card.click();
   await expect(page.locator('.sx-card').first()).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('body')).not.toContainText(/tamper/i);
+  await page.getByRole('button', { name: 'Change her words' }).click();
+  await expect(page.locator('.sx-out')).toContainText('Seal broken');
+  await page.getByRole('button', { name: 'Restore her words' }).click();
+  await expect(page.locator('.sx-out')).not.toContainText('broken');
   await page.getByRole('button', { name: 'Show the route' }).click();
   expect(errors).toEqual([]);
 });
