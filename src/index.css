@@ -749,6 +749,12 @@ button {
   background: var(--red);
 }
 
+.big-btn--live {
+  width: 100%;
+  margin-bottom: 16px;
+  gap: 12px;
+}
+
 /* ---------- in-call ---------- */
 
 .incall {

@@ -3,6 +3,7 @@ import { runner, debugMode, speechSupported } from './runtime';
 import { complaintFlow } from './flow/complaint';
 import { callFlow, type Scenario } from './flow/call';
 import { askFlow } from './flow/ask';
+import { witnessFlow } from './flow/witness';
 import type { Screen } from './flow/types';
 import { clearStore } from './store';
 import { clearDebugQueue, installDebugHooks } from './speech';
@@ -22,6 +23,8 @@ import { BackIcon, DocIcon, GawahMark, GearIcon, HomeIcon, PhoneIcon, QuestionIc
 const startComplaint = (greet: boolean) => void runner.start(complaintFlow, { greet });
 const startAsk = () => void runner.start(askFlow, undefined);
 const playCall = (scenario: Scenario) => void runner.start(callFlow, { scenario });
+const startWitness = () => void runner.start(witnessFlow, undefined);
+const stopWitness = () => runner.stopWitness();
 
 let booted = false;
 
@@ -77,7 +80,11 @@ export default function App() {
   let body: ReactNode = null;
   if (screen === 'letter' && snap.letter) body = <LetterView c={snap.letter} onBack={back} />;
   else if (screen === 'list') body = <ComplaintList onOpen={(c) => runner.openLetter(c)} />;
-  else if (screen === 'call') body = snap.call ? <CallScreen call={snap.call} active={snap.flow !== null} onBack={back} /> : <CallPicker onPlay={playCall} />;
+  else if (screen === 'call') body = snap.call ? (
+      <CallScreen call={snap.call} active={snap.flow !== null} onBack={back} onStop={stopWitness} />
+    ) : (
+      <CallPicker onPlay={playCall} onLive={startWitness} />
+    );
   else if (screen === 'settings')
     body = (
       <SettingsScreen

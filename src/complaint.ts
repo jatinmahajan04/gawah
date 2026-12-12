@@ -73,8 +73,8 @@ const RULEBOOK: Record<LoanType, { en: string; hi: string }> = {
 };
 export const DEMO_FOOTER = 'Demo prototype: this complaint was not actually sent.';
 
-const SPEAKER_HI: Record<CallLine['speaker'], string> = { gawah: 'गवाह', lender: 'एजेंट', borrower: 'मैं' };
-const SPEAKER_EN: Record<CallLine['speaker'], string> = { gawah: 'Gawah', lender: 'Agent', borrower: 'Borrower' };
+const SPEAKER_HI: Record<CallLine['speaker'], string> = { gawah: 'गवाह', lender: 'एजेंट', borrower: 'मैं', unknown: 'कॉल पर' };
+const SPEAKER_EN: Record<CallLine['speaker'], string> = { gawah: 'Gawah', lender: 'Agent', borrower: 'Borrower', unknown: 'On the call' };
 
 function clock(iso: string): string {
   const d = new Date(iso);

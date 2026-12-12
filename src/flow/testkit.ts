@@ -28,6 +28,7 @@ export class FakeIO implements FlowIO {
   starved = false;
   recognitionSupported = true;
   llmExtract?: (text: string) => Promise<Partial<Slots>>;
+  recordCall?: FlowIO['recordCall'];
   private pendingAbort: (() => void) | null = null;
 
   constructor(script: ScriptItem[] = []) {
@@ -117,4 +118,21 @@ function kick(io: FakeIO): void {
   const f = (io as unknown as { pendingAbort: (() => void) | null }).pendingAbort;
   (io as unknown as { pendingAbort: (() => void) | null }).pendingAbort = null;
   f?.();
+}
+
+/** A fake live call: these lines are "heard" one by one, then the recording ends (started at `start`). */
+export function fakeCall(lines: string[], start: Date, extra: { audio?: boolean } = {}): NonNullable<FlowIO['recordCall']> {
+  return (onLine) => {
+    const at = (i: number) => new Date(start.getTime() + i * 5000).toISOString();
+    lines.forEach((t) => onLine(t));
+    return {
+      done: Promise.resolve({
+        startedAt: start.toISOString(),
+        endedAt: at(lines.length),
+        lines: lines.map((text, i) => ({ at: at(i), text })),
+        ...(extra.audio ? { audio: { hash: 'a'.repeat(64), id: 'call-test', bytes: 1234, mime: 'audio/webm' } } : {}),
+      }),
+      stop: () => {},
+    };
+  };
 }

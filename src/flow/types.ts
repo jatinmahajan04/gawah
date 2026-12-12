@@ -29,6 +29,18 @@ export type Effects = {
   setCall(v: CallView | null): void;
   /** Optional LLM slot extraction (never throws, resolves {} on any problem). */
   llmExtract?: (text: string) => Promise<Partial<Slots>>;
+  /** Live witness mode: record a real call (continuous speech + audio). Missing = not supported here. */
+  recordCall?: (onLine: (text: string) => void) => Promise<WitnessResult>;
+};
+
+export type WitnessLine = { at: string; text: string };
+export type WitnessResult = {
+  startedAt: string;
+  endedAt: string;
+  lines: WitnessLine[];
+  /** SHA-256 of the recorded audio and its key in the browser's audio store, when audio was captured. */
+  audio?: { hash: string; id: string; bytes: number; mime: string };
+  error?: string;
 };
 
 export type Handler<D> = (d: D, input: Input, fx: Effects) => Step | Promise<Step>;
@@ -59,7 +71,9 @@ export type FlowDef<D, O = void> = {
 
 /** What the call screen shows. */
 export type CallView = {
-  scenario: 'A' | 'B' | 'C';
+  scenario: 'A' | 'B' | 'C' | 'live';
+  /** Live witness mode: still recording, with a stop button. */
+  recording?: boolean;
   lender: string;
   timeLabel: string;
   lines: CallLine[];
@@ -79,6 +93,8 @@ export type FlowIO = {
   /** false = no SpeechRecognition (and not debug mode): never call hear(), use tap buttons. */
   recognitionSupported: boolean;
   llmExtract?: (text: string) => Promise<Partial<Slots>>;
+  /** Start recording a live call; stop() ends it and done resolves with what was captured. */
+  recordCall?: (onLine: (text: string) => void) => { done: Promise<WitnessResult>; stop(): void };
 };
 
 export type Snapshot = {

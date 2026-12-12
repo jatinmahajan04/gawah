@@ -107,6 +107,8 @@ export class Runner {
   private idleResolve: ((v: IdleValue) => void) | null = null;
   private pending: ListenResult | null = null;
   private micBroken = false;
+  /** Stop handle of a live witness recording, if one is running. */
+  private witnessStop: (() => void) | null = null;
   private unclearCount = 0;
   private silenceCount = 0;
   private readonly io: FlowIO;
@@ -150,6 +152,17 @@ export class Runner {
         if (alive()) this.set({ call: v });
       },
       llmExtract: this.io.llmExtract,
+      ...(this.io.recordCall
+        ? {
+            recordCall: (onLine: (text: string) => void) => {
+              const s = this.io.recordCall!((t) => alive() && onLine(t));
+              this.witnessStop = s.stop;
+              return s.done.finally(() => {
+                if (this.witnessStop === s.stop) this.witnessStop = null;
+              });
+            },
+          }
+        : {}),
     };
     this.unclearCount = 0;
     this.silenceCount = 0;
@@ -207,8 +220,15 @@ export class Runner {
   }
 
   /** Abort the running flow cleanly: stop listening, cancel speech. */
+  /** End a live witness recording (the stop button). The flow carries on with what was recorded. */
+  stopWitness(): void {
+    this.witnessStop?.();
+  }
+
   cancel(): void {
     this.token++;
+    this.witnessStop?.();
+    this.witnessStop = null;
     this.waiter?.({ kind: 'aborted' });
     this.waiter = null;
     this.hearHandle?.abort();

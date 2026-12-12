@@ -96,11 +96,13 @@ export type PromiseRecord = {
   createdAt: string; // ISO
 };
 
-export type CallLine = { speaker: 'gawah' | 'lender' | 'borrower'; text: string; at: string /* ISO */ };
+/** 'unknown': heard on a live call before she said who spoke. */
+export type CallLine = { speaker: 'gawah' | 'lender' | 'borrower' | 'unknown'; text: string; at: string /* ISO */ };
 
 export type CallRecord = {
   id: string; // 'A' | 'B' | 'C' plus timestamp suffix
-  scenario: 'A' | 'B' | 'C';
+  /** A, B, C: simulated calls. live: a real call recorded in witness mode. */
+  scenario: 'A' | 'B' | 'C' | 'live';
   lender: string;
   /** Simulated call start, local YYYY-MM-DDTHH:mm */
   startedAt: string;
@@ -114,7 +116,7 @@ export type CallRecord = {
 export type EvidenceItem = {
   seq: number;
   at: string; // ISO
-  who: 'borrower' | 'agent' | 'gawah';
+  who: 'borrower' | 'agent' | 'gawah' | 'unknown';
   kind: 'statement' | 'answer' | 'readback' | 'confirm' | 'line' | 'audio';
   text: string;
   /** RBI rules this item alone breaks (agent lines). */

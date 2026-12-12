@@ -111,10 +111,13 @@ export function ComplaintList({ onOpen }: { onOpen: (c: Complaint) => void }) {
 
 const isNight = (sc: Scenario) => CALLS[sc].hour >= 19 || CALLS[sc].hour < 8;
 
-export function CallPicker({ onPlay }: { onPlay: (sc: Scenario) => void }) {
+export function CallPicker({ onPlay, onLive }: { onPlay: (sc: Scenario) => void; onLive: () => void }) {
   const recorded = loadStore().calls;
   return (
     <div className="calls">
+      <button type="button" className="big-btn big-btn--live" data-testid="call-live" onClick={onLive}>
+        <span className="rec-dot" aria-hidden="true" /> लाइव कॉल रिकॉर्ड करें
+      </button>
       <p className="screen-hint">
         <PhoneIcon size={26} /> {DEMO_LENDER} की कॉल
       </p>
@@ -148,9 +151,9 @@ export function CallPicker({ onPlay }: { onPlay: (sc: Scenario) => void }) {
   );
 }
 
-const SPEAKER: Record<string, string> = { gawah: 'गवाह', lender: 'एजेंट', borrower: 'आप' };
+const SPEAKER: Record<string, string> = { gawah: 'गवाह', lender: 'एजेंट', borrower: 'आप', unknown: 'कॉल' };
 
-export function CallScreen({ call, active, onBack }: { call: CallView; active: boolean; onBack: () => void }) {
+export function CallScreen({ call, active, onBack, onStop }: { call: CallView; active: boolean; onBack: () => void; onStop: () => void }) {
   const end = useRef<HTMLDivElement>(null);
   const hasRules = Boolean(call.rules);
   // Keep the newest call line (and then the rule results) in view.
@@ -175,6 +178,11 @@ export function CallScreen({ call, active, onBack }: { call: CallView; active: b
           )}
         </p>
       </div>
+      {call.recording && (
+        <button type="button" className="big-btn big-btn--danger" data-testid="witness-stop" onClick={onStop}>
+          रोकिए
+        </button>
+      )}
       <ol className="incall__lines">
         {call.lines.map((l, i) => (
           <li key={i} className={`cline cline--${l.speaker}`} data-testid="call-line" data-speaker={l.speaker}>

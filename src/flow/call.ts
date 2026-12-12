@@ -92,7 +92,7 @@ function addLine(d: CallData, fx: Effects, speaker: CallLine['speaker'], text: s
   fx.setCall(view(d));
 }
 
-const sayOnly = <D>(say: (d: D) => string | null, onInput: StateDef<D>['onInput'], voice?: 'gawah' | 'lender'): StateDef<D> => ({
+export const sayOnly = <D>(say: (d: D) => string | null, onInput: StateDef<D>['onInput'], voice?: 'gawah' | 'lender'): StateDef<D> => ({
   say,
   voice,
   expect: 'none',
