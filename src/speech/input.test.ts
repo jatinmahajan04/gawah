@@ -279,3 +279,23 @@ describe('speak', () => {
     expect(chunkText('छोटा.')).toEqual(['छोटा.']);
   });
 });
+
+describe('long answers', () => {
+  it('joins the phrases she said with pauses into one answer, with last-phrase variants', async () => {
+    const { combineSegments } = await import('./listen');
+    const alts = combineSegments(
+      [
+        [{ transcript: 'एजेंट ने मुझे', confidence: 0.9 }],
+        [
+          { transcript: 'दो महीने पहले धमकी दी', confidence: 0.7 },
+          { transcript: 'दो महीने पहले धमकी दिया', confidence: 0.5 },
+        ],
+      ],
+      '',
+    );
+    expect(alts[0]).toEqual({ transcript: 'एजेंट ने मुझे दो महीने पहले धमकी दी', confidence: 0.8 });
+    expect(alts[1].transcript).toBe('एजेंट ने मुझे दो महीने पहले धमकी दिया');
+    expect(combineSegments([], 'अधूरी बात')[0].transcript).toBe('अधूरी बात');
+    expect(combineSegments([], '')).toEqual([]);
+  });
+});

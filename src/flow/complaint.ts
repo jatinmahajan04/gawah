@@ -251,6 +251,7 @@ function slotState(slot: RequiredSlot): StateDef<ComplaintData> {
   return {
     say: (d) => (slot === 'datetime' ? datetimeQuestion(d.slots.datetime) : QUESTIONS[slot]),
     expect: 'slot',
+    long: slot === 'agentSaid',
     onInput: async (d, input, fx) => {
       const n = now(fx);
       // "याद नहीं" for the day or time: accept it and move on, never loop.
@@ -369,6 +370,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     greeting: {
       say: (d) => (d.greet ? GREETING : GREETING_AGAIN),
       expect: 'free',
+      long: true,
       onInput: describe,
       onUnclear: retry,
       onSilence: 'repeat',
@@ -403,6 +405,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     loanAgain: {
       say: () => LOAN_AGAIN,
       expect: 'free',
+      long: true,
       onInput: describeLoan,
       onUnclear: retry,
       onSilence: 'repeat',

@@ -54,6 +54,8 @@ export type StateDef<D> = {
   say: (d: D) => string | null;
   voice?: Voice;
   expect: Expect;
+  /** She tells a story here: listen through pauses until she has finished (long-answer mode). */
+  long?: boolean;
   /** Say-only states: called after `say`. yesno: called on a clear yes. period: with input.period set. */
   onInput: Handler<D>;
   onUnclear: UnclearHandler<D>;
@@ -88,7 +90,7 @@ export type LogLine = { id: number; who: 'gawah' | 'lender' | 'user'; text: stri
 export type FlowIO = {
   speak(text: string, opts?: { voice?: Voice }): Promise<void>;
   cancelSpeech(): void;
-  hear(): { result: Promise<ListenResult>; abort(): void };
+  hear(opts?: { long?: boolean }): { result: Promise<ListenResult>; abort(): void };
   now(): Date;
   /** false = no SpeechRecognition (and not debug mode): never call hear(), use tap buttons. */
   recognitionSupported: boolean;

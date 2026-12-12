@@ -323,7 +323,7 @@ export class Runner {
     this.set({ speaking: false });
   }
 
-  private waitInput(): Promise<ListenResult> {
+  private waitInput(long = false): Promise<ListenResult> {
     if (this.pending) {
       const p = this.pending;
       this.pending = null;
@@ -341,7 +341,7 @@ export class Runner {
       };
       this.waiter = finish;
       if (this.canListen()) {
-        const h = this.io.hear();
+        const h = this.io.hear({ long });
         handle = h;
         this.hearHandle = h;
         this.set({ listening: true });
@@ -378,7 +378,7 @@ export class Runner {
       // No mic and the state is fine without an answer (e.g. the borrower's reply on a call): move on.
       if (!this.canListen() && def.onSilence !== 'repeat') return def.onSilence(d, fx);
 
-      let r: ListenResult = await this.waitInput();
+      let r: ListenResult = await this.waitInput(def.long === true);
       if (!alive()) return null;
 
       if (r.kind === 'aborted') continue;

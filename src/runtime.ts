@@ -11,7 +11,7 @@ export const speechSupported = isRecognitionSupported();
 export const runner = new Runner({
   speak,
   cancelSpeech,
-  hear: () => hear(),
+  hear: (o) => hear({ long: o?.long }),
   now: () => new Date(),
   recognitionSupported: debugMode || speechSupported,
   llmExtract: (text) => (getLlmConfig() ? extractSlotsLLM(text, { now: new Date() }) : Promise.resolve({})),
