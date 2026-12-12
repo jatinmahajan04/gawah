@@ -1,5 +1,5 @@
 // Read-back text, reference numbers and the bilingual complaint letter.
-import type { CallLine, Complaint, ComplaintStatus, LoanType, RuleResult, Slots, Verification } from './types';
+import type { CallLine, Complaint, ComplaintStatus, EvidenceItem, EvidenceSeal, LoanType, RuleResult, Slots, Verification } from './types';
 import { TIER_EN, TIER_HI } from './verify';
 import { brokenRules } from './rules';
 import { EN_MONTHS, HI_MONTHS, formatDateTimeEn, formatDateTimeHi, ymd } from './parse/datetime';
@@ -94,6 +94,8 @@ type BuildArgs = {
   evidence?: CallLine[];
   status: ComplaintStatus;
   verification?: Verification;
+  chain?: EvidenceItem[];
+  seal?: EvidenceSeal;
 };
 
 const CHECK_WORD_HI = { pass: 'हुई', pending: 'बाकी', fail: 'नहीं' } as const;
@@ -194,6 +196,12 @@ export function buildComplaint(args: BuildArgs): Complaint {
     }
   }
 
+  const { seal, chain } = args;
+  if (seal) {
+    hi.push('', `सबूत की मुहर (${seal.algo} हैश चेन): ${seal.items} हिस्से, आख़िरी हैश ${seal.head}`);
+    en.push('', `Evidence seal (${seal.algo} hash chain): ${seal.items} items, head ${seal.head}. Any later change to the evidence breaks this seal.`);
+  }
+
   const when = slots.datetime?.date !== undefined && slots.datetime.hour !== undefined;
   hi.push(
     '',
@@ -219,6 +227,8 @@ export function buildComplaint(args: BuildArgs): Complaint {
     rules,
     status,
     ...(verification ? { verification } : {}),
+    ...(chain ? { chain } : {}),
+    ...(seal ? { seal } : {}),
     letterHi: hi.join('\n'),
     letterEn: en.join('\n'),
     source,

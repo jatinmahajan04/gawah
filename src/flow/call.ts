@@ -10,6 +10,7 @@ import type { CallView, Effects, FlowDef, StateDef } from './types';
 import { bestOf, retry, unclearYesNo } from './runner';
 import { CONSENT_QUESTION } from './complaint';
 import { filedLine, verify } from '../verify';
+import { buildChain, ruleTags, sealOf } from '../evidence';
 
 export const DEMO_LENDER = 'सवेरा फाइनेंस';
 export const DISCLOSURE = 'यह कॉल ग्राहक की ओर से गवाह द्वारा रिकॉर्ड की जा रही है।';
@@ -242,8 +243,20 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
 
     file: sayOnly(
       () => null,
-      (d, _i, fx) => {
+      async (d, _i, fx) => {
         const n = fx.now();
+        const chain = await buildChain(
+          d.lines.map((l) => {
+            const ids = l.speaker === 'lender' ? ruleTags(l.text) : [];
+            return {
+              at: l.at,
+              who: l.speaker === 'lender' ? ('agent' as const) : l.speaker,
+              kind: 'line' as const,
+              text: l.text,
+              ...(ids.length ? { ruleIds: ids } : {}),
+            };
+          }),
+        );
         const lenderText = d.lines.filter((l) => l.speaker === 'lender').map((l) => l.text).join(' ');
         const r3 = d.rules.find((r) => r.id === 3);
         const slots: Slots = {
@@ -271,6 +284,8 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
           evidence: [...d.lines],
           status: v.tier === 3 ? 'रोकी गई (जाँच बाकी)' : 'भेजी गई (डेमो)',
           verification: v,
+          chain,
+          seal: sealOf(chain),
         });
         saveComplaint(c);
         updateCall(d.id, { complaintRef: c.ref });

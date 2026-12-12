@@ -8,6 +8,7 @@ import { brokenRules, checkRules } from '../rules';
 import { buildComplaint, readBackText } from '../complaint';
 import { getConsent, loadStore, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
 import { filedLine, verify } from '../verify';
+import { buildChain, ruleTags, sealOf, type EvidenceDraft } from '../evidence';
 import { moduleById, type ModuleDef } from '../modules/registry';
 import { routeComplaint, routeTopicAnswer } from '../modules/router';
 import type { Effects, FlowDef, Input, StateDef, Step } from './types';
@@ -57,6 +58,14 @@ export type ComplaintData = {
   moduleId?: string;
   vagueTries: number;
   record?: RoutedRecord;
+  /** Everything she said and confirmed, with times, for the evidence chain. */
+  log: EvidenceDraft[];
+};
+
+const logHer = (d: ComplaintData, fx: Effects, kind: EvidenceDraft['kind'], text: string) => {
+  if (!text) return;
+  const ruleIds = kind === 'statement' || kind === 'answer' ? ruleTags(text) : [];
+  d.log.push({ at: fx.now().toISOString(), who: 'borrower', kind, text, ...(ruleIds.length ? { ruleIds } : {}) });
 };
 
 const now = (fx: Effects) => fx.now();
@@ -225,6 +234,7 @@ function slotState(slot: RequiredSlot): StateDef<ComplaintData> {
       fillMissing(d, bestOf(input.alts, (t) => extractSlots(t, { now: n })));
       if (!progressed) return nonAnswer(d, slot, id);
       d.answers.push({ slot, text: input.text });
+      logHer(d, fx, 'answer', input.text);
       return nextStep(d);
     },
     onUnclear: retry,
@@ -300,6 +310,7 @@ function saveRouted(d: ComplaintData, fx: Effects): Step {
 async function describeLoan(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
   const n = now(fx);
   d.desc = input.text;
+  logHer(d, fx, 'statement', input.text);
   d.slots = bestOf(input.alts, (t) => extractSlots(t, { now: n }));
   if (fx.llmExtract) {
     const next = nextStep(d);
@@ -330,6 +341,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     editTries: 0,
     pending: '',
     vagueTries: 0,
+    log: [],
   }),
   states: {
     greeting: {
@@ -467,7 +479,11 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       say: (d) => readBackText(d.slots, d.rules),
       expect: 'yesno',
       // Sending needs her one-time consent to the identity and loan check; saving a record does not.
-      onInput: (d) => (brokenRules(d.rules).length && getConsent() === undefined ? { to: 'consent' } : { to: 'file' }),
+      onInput: (d, input, fx) => {
+        d.log.push({ at: fx.now().toISOString(), who: 'gawah', kind: 'readback', text: readBackText(d.slots, d.rules) });
+        logHer(d, fx, 'confirm', input.text || 'हाँ');
+        return brokenRules(d.rules).length && getConsent() === undefined ? { to: 'consent' } : { to: 'file' };
+      },
       onNo: (d, input, fx) => {
         d.editTries = 0;
         // No rule broken: "फिर भी रिकॉर्ड सहेज दूँ?" -> a plain no means do not save; "नहीं, समय गलत है" still edits.
@@ -540,8 +556,9 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     file: {
       say: () => null,
       expect: 'none',
-      onInput: (d, _input, fx) => {
+      onInput: async (d, _input, fx) => {
         const n = now(fx);
+        const chain = await buildChain(d.log);
         const sent = brokenRules(d.rules).length > 0;
         const v = sent
           ? verify({
@@ -561,6 +578,8 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
           source: 'spoken',
           status: !sent ? 'सहेजी गई' : v!.tier === 3 ? 'रोकी गई (जाँच बाकी)' : 'भेजी गई (डेमो)',
           ...(v ? { verification: v } : {}),
+          chain,
+          seal: sealOf(chain),
         });
         saveComplaint(c);
         d.complaint = c;

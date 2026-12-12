@@ -110,6 +110,23 @@ export type CallRecord = {
   complaintRef?: string;
 };
 
+/** One sealed piece of evidence. hash = SHA-256(prevHash + the item's other fields), so any later edit shows. */
+export type EvidenceItem = {
+  seq: number;
+  at: string; // ISO
+  who: 'borrower' | 'agent' | 'gawah';
+  kind: 'statement' | 'answer' | 'readback' | 'confirm' | 'line' | 'audio';
+  text: string;
+  /** RBI rules this item alone breaks (agent lines). */
+  ruleIds?: number[];
+  /** SHA-256 of a recorded audio clip, for kind 'audio'. */
+  audioHash?: string;
+  prevHash: string;
+  hash: string;
+};
+
+export type EvidenceSeal = { algo: 'SHA-256'; items: number; head: string };
+
 export type ComplaintStatus = 'भेजी गई (डेमो)' | 'सहेजी गई' | 'रोकी गई (जाँच बाकी)';
 
 export type CheckId = 'identity' | 'loan' | 'call' | 'evidence' | 'consistency' | 'corroboration';
@@ -143,6 +160,9 @@ export type Complaint = {
   evidence?: CallLine[];
   source: 'spoken' | 'call';
   verification?: Verification;
+  /** Hash-chained evidence and its seal (head = last item's hash). */
+  chain?: EvidenceItem[];
+  seal?: EvidenceSeal;
 };
 
 /**

@@ -68,6 +68,12 @@ describe('call flow', () => {
     expect(c.evidence?.map((l) => l.speaker)).toEqual(['gawah', 'lender', 'borrower']);
     expect(c.letterHi).toContain('कॉल का रिकॉर्ड');
     expect(loadStore().calls[0].complaintRef).toBe(c.ref);
+    // Grade A evidence: every call line sealed, the agent's line tagged with the rule it breaks.
+    expect(c.verification).toMatchObject({ grade: 'A', tier: 1 });
+    expect(c.chain!.map((x) => x.who)).toEqual(['gawah', 'agent', 'borrower']);
+    expect(c.chain![1].ruleIds).toEqual([2]);
+    const { verifyChain } = await import('../evidence');
+    expect(await verifyChain(c.chain!)).toEqual({ ok: true });
     expect(snap.call?.complaintRef).toBe(c.ref);
   });
 

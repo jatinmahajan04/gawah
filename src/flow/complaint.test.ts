@@ -456,3 +456,21 @@ describe('complaint flow: consent and verification', () => {
     expect(loadStore().complaints[0].status).toBe('रोकी गई (जाँच बाकी)');
   });
 });
+
+describe('complaint flow: evidence seal', () => {
+  beforeEach(() => clearStore());
+
+  it('a filed complaint carries a hash chain of what she said and confirmed, and it verifies', async () => {
+    const { verifyChain } = await import('../evidence');
+    const { say } = await play(complaintFlow, {}, ['कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।']);
+    await say('सवेरा फाइनेंस');
+    await say('हाँ');
+    await say('हाँ');
+    const c = loadStore().complaints[0];
+    expect(c.chain!.map((x) => x.kind)).toEqual(['statement', 'answer', 'readback', 'confirm']);
+    expect(c.chain![0].ruleIds).toEqual(expect.arrayContaining([2, 3]));
+    expect(c.seal).toMatchObject({ algo: 'SHA-256', items: 4, head: c.chain!.at(-1)!.hash });
+    expect(await verifyChain(c.chain!)).toEqual({ ok: true });
+    expect(c.letterEn).toContain(`head ${c.seal!.head}`);
+  });
+});
