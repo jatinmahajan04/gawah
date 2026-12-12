@@ -133,8 +133,10 @@ export function listen(opts: ListenOptions = {}): ListenHandle {
       timer = setTimeout(endLong, MAX_LONG_MS);
     };
     rec.onerror = (ev) => {
-      if (ev.error === 'no-speech') (finals.length || interim ? endLong() : finishLong({ kind: 'silence' }, false));
-      else if (ev.error === 'aborted') finishLong({ kind: 'aborted' }, false);
+      if (ev.error === 'no-speech') {
+        if (finals.length || interim) endLong();
+        else finishLong({ kind: 'silence' }, false);
+      } else if (ev.error === 'aborted') finishLong({ kind: 'aborted' }, false);
       else finishLong({ kind: 'error', error: ev.error || 'unknown' }, false);
     };
     rec.onend = () => endLong();
