@@ -126,8 +126,25 @@ export type Complaint = {
   source: 'spoken' | 'call';
 };
 
+/**
+ * A complaint the router sent to a module that is not live yet (reserve) or to the general route.
+ * Saved with where it would go, so nothing she says is lost.
+ */
+export type RoutedRecord = {
+  /** GR-YYYYMMDD-NNN */
+  ref: string;
+  createdAt: string; // ISO
+  moduleId: string;
+  /** Her words. */
+  text: string;
+  /** First destination for this kind of complaint, in Hindi. */
+  routeHi: string;
+  status: 'सहेजी गई';
+};
+
 export type StoreData = {
   complaints: Complaint[];
   calls: CallRecord[];
   promises: PromiseRecord[];
+  records?: RoutedRecord[];
 };

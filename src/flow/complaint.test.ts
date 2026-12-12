@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearStore, loadStore } from '../store';
 import { QUESTIONS } from '../parse/slots';
+import { LOAN_AGAIN, TOPIC_QUESTION } from './complaint';
 import {
   EDIT_QUESTION,
   FILED_LINE,
@@ -373,6 +374,55 @@ describe('complaint flow: alternatives, errors, cancel', () => {
       throw new Error('boom');
     };
     await play(complaintFlow, {}, [], io);
+    expect(io.lines.at(-1)).toBe(QUESTIONS.lender);
+  });
+});
+
+describe('complaint flow: router', () => {
+  beforeEach(() => clearStore());
+
+  it('a ration complaint is recognised, confirmed and saved for its module, not filed as a loan complaint', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['कोटेदार ने इस महीने अनाज कम दिया']);
+    expect(io.lines.at(-1)).toBe('यह राशन दुकान की शिकायत लगती है, सही?');
+    await say('हाँ');
+    expect(io.lines.at(-1)).toContain('राशन दुकान की शिकायत दर्ज करने की सुविधा जल्द शुरू होगी');
+    expect(io.lines.at(-1)).toContain('ज़िला शिकायत निवारण अधिकारी');
+    const st = loadStore();
+    expect(st.records).toHaveLength(1);
+    expect(st.records![0]).toMatchObject({ moduleId: 'pds-ration', text: 'कोटेदार ने इस महीने अनाज कम दिया' });
+    expect(st.complaints).toHaveLength(0);
+  });
+
+  it('"नहीं" to the guessed topic asks which topic; "लोन" goes back to the loan flow', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['कोटेदार ने परेशान किया']);
+    await say('नहीं');
+    expect(io.lines.at(-1)).toBe(TOPIC_QUESTION);
+    await say('लोन की बात है');
+    expect(io.lines.at(-1)).toBe(LOAN_AGAIN);
+    await say('सवेरा फाइनेंस के एजेंट ने कल रात 10 बजे धमकी दी');
+    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
+  });
+
+  it('a street-light complaint goes to the general route and is saved', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['मेरी गली की लाइट महीने भर से खराब है']);
+    expect(io.lines.at(-1)).toBe('यह सरकारी विभाग की शिकायत लगती है, सही?');
+    await say('हाँ');
+    expect(io.lines.at(-1)).toContain('CPGRAMS');
+    expect(loadStore().records).toHaveLength(1);
+  });
+
+  it('something off-topic asks which topic, and "कुछ और" saves it on the general route', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['आज मौसम कैसा है बताओ ज़रा']);
+    expect(io.lines.at(-1)).toBe(TOPIC_QUESTION);
+    await say('कुछ और');
+    expect(io.lines.at(-1)).toContain('सहेज ली है');
+    expect(loadStore().records![0].moduleId).toBe('general');
+  });
+
+  it('a vague opener gets one gentle re-ask, then the loan flow runs as before', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['शिकायत करनी है']);
+    expect(io.lines.at(-1)).toBe('ज़रूर। बताइए, क्या हुआ?');
+    await say('कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।');
     expect(io.lines.at(-1)).toBe(QUESTIONS.lender);
   });
 });

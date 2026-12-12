@@ -67,7 +67,7 @@ const call = (id: string): CallRecord => ({
 
 describe('persistence', () => {
   it('starts empty and saves under gawah:v1', () => {
-    expect(loadStore()).toEqual({ complaints: [], calls: [], promises: [] });
+    expect(loadStore()).toEqual({ complaints: [], calls: [], promises: [], records: [] });
     saveComplaint(complaint(1));
     expect(ls.map.has(STORE_KEY)).toBe(true);
     expect(loadStore().complaints).toHaveLength(1);
@@ -107,7 +107,7 @@ describe('persistence', () => {
 
   it('corrupt data or a throwing localStorage never throws', () => {
     ls.setItem(STORE_KEY, '{not json');
-    expect(loadStore()).toEqual({ complaints: [], calls: [], promises: [] });
+    expect(loadStore()).toEqual({ complaints: [], calls: [], promises: [], records: [] });
     ls.setItem(STORE_KEY, JSON.stringify({ complaints: 5 }));
     expect(loadStore().complaints).toEqual([]);
     vi.stubGlobal('localStorage', {

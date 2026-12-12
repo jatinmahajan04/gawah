@@ -1,12 +1,14 @@
 // The spoken complaint flow as an explicit state table. React-free.
-import type { Alternative, Complaint, RequiredSlot, RuleResult, Slots } from '../types';
+import type { Alternative, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots } from '../types';
 import { QUESTIONS, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findLender, saysDontKnow } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint, readBackText } from '../complaint';
-import { nextSeq, saveComplaint } from '../store';
+import { nextRecordRef, nextSeq, saveComplaint, saveRecord, speakableRef } from '../store';
+import { moduleById, type ModuleDef } from '../modules/registry';
+import { routeComplaint, routeTopicAnswer } from '../modules/router';
 import type { Effects, FlowDef, Input, StateDef, Step } from './types';
 import { YESNO_HINT, bestOf, reask, retry, unclearYesNo } from './runner';
 
@@ -20,6 +22,17 @@ export const FILED_LINE = 'शिकायत भेज दी गई। 30 द�
 export const SAVED_LINE = 'रिकॉर्ड सहेज लिया गया।';
 export const NOT_SAVED_LINE = 'ठीक है, रिकॉर्ड नहीं सहेजा।';
 const NOT_UNDERSTOOD = 'माफ़ कीजिए, समझ नहीं आया।';
+export const TOPIC_QUESTION = 'किस बारे में शिकायत है? लोन, राशन, या कुछ और?';
+export const LOAN_AGAIN = 'ठीक है। बताइए, एजेंट ने क्या किया और कब?';
+const VAGUE_PREFIX = 'ज़रूर।';
+
+/** What Gawah says after saving a complaint for a module that is not live yet, or for the general route. */
+export function routedLine(m: ModuleDef, ref: string): string {
+  const where = m.route[0]?.hi ?? 'सही विभाग';
+  if (m.status === 'reserve')
+    return `${m.titleHi} की शिकायत दर्ज करने की सुविधा जल्द शुरू होगी। आपकी बात सहेज ली है, नंबर ${speakableRef(ref)}। यह ${where} को जाएगी।`;
+  return `यह शिकायत अभी मैं सीधे दर्ज नहीं करती, पर आपकी बात सहेज ली है, नंबर ${speakableRef(ref)}। ऐसी शिकायत ${where} पर जाती है।`;
+}
 
 export type ComplaintOpts = { greet?: boolean };
 
@@ -37,6 +50,11 @@ export type ComplaintData = {
   rules: RuleResult[];
   editTries: number;
   complaint?: Complaint;
+  /** Router: her words while the topic is being settled, the chosen non-loan module, vague openers so far. */
+  pending: string;
+  moduleId?: string;
+  vagueTries: number;
+  record?: RoutedRecord;
 };
 
 const now = (fx: Effects) => fx.now();
@@ -241,7 +259,43 @@ function applyAnswer(d: ComplaintData, slot: RequiredSlot, ans: Partial<Slots>):
   return false;
 }
 
+/** First thing she says: the router picks the module before any field is filled. */
 async function describe(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
+  const r = routeComplaint(input.alts);
+  if (r.kind === 'vague' && d.vagueTries < 1) {
+    d.vagueTries++;
+    d.greet = false;
+    return { to: 'greeting', prefix: VAGUE_PREFIX };
+  }
+  if (r.kind === 'unknown') {
+    d.pending = input.text;
+    return { to: 'whichTopic' };
+  }
+  if (r.kind === 'module' && r.module.id !== 'loan-recovery') {
+    d.pending = input.text;
+    d.moduleId = r.module.id;
+    return { to: 'confirmModule' };
+  }
+  return describeLoan(d, input, fx);
+}
+
+function saveRouted(d: ComplaintData, fx: Effects): Step {
+  const n = now(fx);
+  const m = moduleById(d.moduleId ?? 'general');
+  const rec: RoutedRecord = {
+    ref: nextRecordRef(n),
+    createdAt: n.toISOString(),
+    moduleId: m.id,
+    text: d.pending,
+    routeHi: m.route[0]?.hi ?? '',
+    status: 'सहेजी गई',
+  };
+  saveRecord(rec);
+  d.record = rec;
+  return { to: 'routedSaved' };
+}
+
+async function describeLoan(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
   const n = now(fx);
   d.desc = input.text;
   d.slots = bestOf(input.alts, (t) => extractSlots(t, { now: n }));
@@ -272,12 +326,57 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     answers: [],
     rules: [],
     editTries: 0,
+    pending: '',
+    vagueTries: 0,
   }),
   states: {
     greeting: {
       say: (d) => (d.greet ? GREETING : GREETING_AGAIN),
       expect: 'free',
       onInput: describe,
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    // ---- routing to a module ----
+    confirmModule: {
+      say: (d) => `यह ${moduleById(d.moduleId ?? 'general').titleHi} की शिकायत लगती है, सही?`,
+      expect: 'yesno',
+      onInput: (d, _input, fx) => saveRouted(d, fx),
+      onNo: () => ({ to: 'whichTopic' }),
+      onUnclear: unclearYesNo('confirmModule'),
+      onSilence: 'repeat',
+    },
+
+    whichTopic: {
+      say: () => TOPIC_QUESTION,
+      expect: 'free',
+      onInput: (d, input, fx) => {
+        const m = routeTopicAnswer(input.alts);
+        if (m?.id === 'loan-recovery') return { to: 'loanAgain' };
+        d.moduleId = m?.id ?? 'general';
+        if (!d.pending) d.pending = input.text;
+        return saveRouted(d, fx);
+      },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    loanAgain: {
+      say: () => LOAN_AGAIN,
+      expect: 'free',
+      onInput: describeLoan,
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    routedSaved: {
+      say: (d) => routedLine(moduleById(d.record?.moduleId ?? 'general'), d.record?.ref ?? ''),
+      expect: 'none',
+      onInput: () => ({ end: true }),
       onUnclear: retry,
       onSilence: 'repeat',
       onNo: null,

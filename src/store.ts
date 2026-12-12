@@ -1,5 +1,5 @@
 // localStorage persistence (key gawah:v1) and the पूछिए question answerer.
-import type { CallRecord, Complaint, PromiseRecord, StoreData } from './types';
+import type { CallRecord, Complaint, PromiseRecord, RoutedRecord, StoreData } from './types';
 import { brokenRules } from './rules';
 import { formatDateTimeHi, ymd } from './parse/datetime';
 import { normalizeHi, numberToHindiWord, tokenize } from './parse/numbers';
@@ -7,7 +7,7 @@ import { formatPromiseHi } from './parse/slots';
 
 export const STORE_KEY = 'gawah:v1';
 
-const empty = (): StoreData => ({ complaints: [], calls: [], promises: [] });
+const empty = (): StoreData => ({ complaints: [], calls: [], promises: [], records: [] });
 
 // Used when localStorage is missing or throws (private mode, tests), so the session still works.
 let memory: string | null = null;
@@ -52,6 +52,7 @@ export function loadStore(): StoreData {
       complaints: Array.isArray(d?.complaints) ? d.complaints : [],
       calls: Array.isArray(d?.calls) ? d.calls : [],
       promises: Array.isArray(d?.promises) ? d.promises : [],
+      records: Array.isArray(d?.records) ? d.records : [],
     };
   } catch {
     return empty();
@@ -91,6 +92,21 @@ export function savePromise(p: PromiseRecord): StoreData {
   return save({ ...d, promises: upsert(d.promises, p, (x) => x.id) });
 }
 
+export function saveRecord(r: RoutedRecord): StoreData {
+  const d = loadStore();
+  return save({ ...d, records: upsert(d.records ?? [], r, (x) => x.ref) });
+}
+
+/** GR-YYYYMMDD-NNN for a routed record, numbered per day. */
+export function nextRecordRef(now: Date): string {
+  const prefix = `GR-${ymd(now).replace(/-/g, '')}-`;
+  let max = 0;
+  for (const r of loadStore().records ?? []) {
+    if (typeof r?.ref === 'string' && r.ref.startsWith(prefix)) max = Math.max(max, Number(r.ref.slice(prefix.length)) || 0);
+  }
+  return `${prefix}${String(max + 1).padStart(3, '0')}`;
+}
+
 export function updateCall(id: string, patch: Partial<CallRecord>): StoreData {
   const d = loadStore();
   return save({ ...d, calls: d.calls.map((c) => (c.id === id ? { ...c, ...patch, id: c.id } : c)) });
@@ -115,9 +131,9 @@ export function clearStore(): void {
 
 /** "GW-20261129-001" -> "GW, 2026 11 29, 0 0 1" so TTS reads it digit by digit. */
 export function speakableRef(ref: string): string {
-  const m = /^GW-(\d{4})(\d{2})(\d{2})-(\d+)$/.exec(ref ?? '');
+  const m = /^(GW|GR)-(\d{4})(\d{2})(\d{2})-(\d+)$/.exec(ref ?? '');
   if (!m) return String(ref ?? '');
-  return `GW, ${m[1]} ${m[2]} ${m[3]}, ${m[4].split('').join(' ')}`;
+  return `${m[1]}, ${m[2]} ${m[3]} ${m[4]}, ${m[5].split('').join(' ')}`;
 }
 
 const stems = (list: string) => list.split('|').map(normalizeHi);
