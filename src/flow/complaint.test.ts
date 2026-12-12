@@ -92,11 +92,30 @@ describe('complaint flow: time', () => {
     expect(io.lines.at(-1)).toContain('दो नियमों');
   });
 
+  it('a time without a day asks the day; "याद नहीं" is accepted and said plainly in the read-back', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने रात 9 बजे फ़ोन करके धमकी दी']);
+    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
+    await say('हाँ');
+    expect(io.lines.at(-1)).toBe('किस दिन की बात है?');
+    await say('याद नहीं');
+    expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
+    await say('किसी से नहीं');
+    expect(io.lines.at(-1)).toContain('रात 9 बजे, दिन पता नहीं');
+  });
+
+  it('"10 दिन पहले" is understood and read back with the date', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने 10 दिन पहले रात 9 बजे फ़ोन करके धमकी दी']);
+    await say('हाँ');
+    expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
+    await say('किसी से नहीं');
+    expect(io.lines.at(-1)).toContain('10 दिन पहले, यानी 19 नवंबर रात 9 बजे');
+  });
+
   it('a day without an hour asks the time question', async () => {
     const { io, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने कल धमकी दी']);
     expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
     await say('हाँ');
-    expect(io.lines.at(-1)).toBe(QUESTIONS.datetime);
+    expect(io.lines.at(-1)).toBe('फ़ोन कितने बजे आया था?');
     await say('सुबह 7 बजे');
     expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
     await say('किसी से नहीं');

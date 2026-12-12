@@ -1,5 +1,5 @@
 // Slot filling for a spoken complaint, plus keyword finders shared with rules.ts.
-import type { LoanType, RequiredSlot, Slots } from '../types';
+import type { LoanType, ParsedDateTime, RequiredSlot, Slots } from '../types';
 import { normalizeHi, parseNumberAt, tokenize } from './numbers';
 import { isDateTimeWord, parseDateTime } from './datetime';
 import { parseYesNo } from './yesno';
@@ -360,10 +360,27 @@ export function answerForSlot(slot: RequiredSlot, text: string, opts: { now: Dat
 }
 
 /** Required slots still missing, in asking order. datetime needs at least an hour. */
+/** The day and the hour are both needed; either one missing means the field is still open. */
+export function datetimeOpen(dt?: ParsedDateTime): boolean {
+  return !dt || dt.hour === undefined || dt.date === undefined;
+}
+
+/** Ask for exactly the part that is missing. */
+export function datetimeQuestion(dt?: ParsedDateTime): string {
+  if (dt?.hour !== undefined && dt.date === undefined) return 'किस दिन की बात है?';
+  if (dt?.date !== undefined && dt.hour === undefined) return 'फ़ोन कितने बजे आया था?';
+  return QUESTIONS.datetime;
+}
+
+/** "पता नहीं", "याद नहीं": she can't say, so stop asking for this field. */
+export function saysDontKnow(text: string): boolean {
+  return findInClauses(String(text ?? ''), DONT_KNOW) !== null;
+}
+
 export function missingSlots(s: Slots): RequiredSlot[] {
   const out: RequiredSlot[] = [];
   if (!s.lender) out.push('lender');
-  if (!s.datetime || s.datetime.hour === undefined) out.push('datetime');
+  if (datetimeOpen(s.datetime)) out.push('datetime');
   if (!s.agentSaid) out.push('agentSaid');
   if (s.familyContacted === undefined) out.push('familyContacted');
   return out;

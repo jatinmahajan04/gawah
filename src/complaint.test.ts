@@ -36,10 +36,13 @@ describe('readBackText', () => {
   });
 
   it('call C: telling the brother is a threat to tell, not a call', () => {
-    const slots: Slots = { lender: 'सवेरा फाइनेंस', datetime: { hour: 14, minute: 0, ampmKnown: true, text: '' } };
+    const slots: Slots = {
+      lender: 'सवेरा फाइनेंस',
+      datetime: { date: '2026-11-29', hour: 14, minute: 0, ampmKnown: true, text: '' },
+    };
     const rules = checkRules({ ...slots, transcript: 'आपके भाई को बता देंगे कि आपने लोन नहीं चुकाया।' });
     expect(readBackText(slots, rules)).toBe(
-      'आपकी शिकायत: दोपहर 2 बजे, सवेरा फाइनेंस के एजेंट ने आपके भाई को बताने की धमकी दी। यह RBI के एक नियम के ख़िलाफ़ है। भेज दूँ?',
+      'आपकी शिकायत: 29 नवंबर दोपहर 2 बजे, सवेरा फाइनेंस के एजेंट ने आपके भाई को बताने की धमकी दी। यह RBI के एक नियम के ख़िलाफ़ है। भेज दूँ?',
     );
   });
 

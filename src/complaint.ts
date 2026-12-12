@@ -26,15 +26,24 @@ function actionPhrases(slots: Slots, broken: RuleResult[]): string[] {
   if (has(4)) out.push('बार-बार फ़ोन किया');
   if (out.length === 0 && has(1)) {
     const h = slots.datetime?.hour ?? 0;
-    out.push(h < 8 ? 'बहुत सुबह फ़ोन किया' : 'देर से फ़ोन किया');
+    out.push(h < 12 ? 'बहुत सुबह फ़ोन किया' : 'देर से फ़ोन किया');
   }
   return out;
+}
+
+/** The day and time for the read-back, saying plainly what she couldn't tell. */
+function whenSpoken(dt?: Slots['datetime']): string {
+  if (!dt) return 'दिन और समय पता नहीं';
+  const known = formatDateTimeHi(dt);
+  if (dt.date === undefined) return `${known}, दिन पता नहीं`;
+  if (dt.hour === undefined) return `${known}, समय पता नहीं`;
+  return known;
 }
 
 /** The read-back question before filing. */
 export function readBackText(slots: Slots, rules: RuleResult[]): string {
   const broken = brokenRules(rules);
-  const when = slots.datetime ? formatDateTimeHi(slots.datetime) : '';
+  const when = whenSpoken(slots.datetime);
   const who = slots.lender ? `${slots.lender} के एजेंट ने` : 'एजेंट ने';
   const actions = actionPhrases(slots, broken);
   const summary = `आपकी शिकायत: ${when ? `${when}, ` : ''}${who} ${actions.length ? joinHi(actions) : 'फ़ोन किया'}।`;

@@ -179,10 +179,11 @@ describe('slots, rules and read-back', () => {
     const s = extractSlots(t, { now });
     expect(readBackText(s, checkRules({ ...s, transcript: t }))).toContain('आपकी सास को फ़ोन किया');
   });
-  it('an ambiguous "10 बजे" leaves rule 1 unsure and datetime not missing', () => {
+  it('an ambiguous "10 बजे" leaves rule 1 unsure; with no day, the day is still asked', () => {
     const s = extractSlots('सवेरा फाइनेंस वाले ने 10 बजे फ़ोन किया', { now });
     expect(s.datetime?.ampmKnown).toBe(false);
-    expect(missingSlots(s)).not.toContain('datetime');
+    expect(missingSlots(s)).toContain('datetime');
+    expect(missingSlots(extractSlots('सवेरा फाइनेंस वाले ने कल 10 बजे फ़ोन किया', { now }))).not.toContain('datetime');
     expect(checkRules({ ...s, transcript: '' })[0].status).toBe('unsure');
     expect(formatDateTimeHi(s.datetime!)).toBe('10 बजे');
   });

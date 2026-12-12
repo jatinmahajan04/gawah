@@ -26,6 +26,12 @@ export type ParsedDateTime = {
   ampmKnown: boolean;
   /** The fragment of text that matched, for evidence quotes. */
   text: string;
+  /** The day comes from a vague phrase ("पिछले हफ्ते", "एक महीने पहले"), so it is about right, not exact. */
+  approx?: boolean;
+  /** "10 दिन से": the date is when it started, and it is still going on. */
+  ongoing?: boolean;
+  /** Her relative words for the day ("10 दिन पहले"), kept for the read-back. */
+  rel?: string;
 };
 
 /**

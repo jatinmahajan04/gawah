@@ -70,6 +70,20 @@ const MONTHS = wordMap<number>([
   ['नवंबर|नवम्बर|november|nov', 10],
   ['दिसंबर|दिसम्बर|december|dec', 11],
 ]);
+type Unit = 'day' | 'week' | 'month' | 'year';
+const UNITS = wordMap<Unit>([
+  ['दिन|दिनों|din|dino|dinon|day|days', 'day'],
+  ['हफ्ता|हफ्ते|हफ़्ता|हफ़्ते|हप्ता|हप्ते|सप्ताह|hafta|hafte|haftey|hapta|hapte|saptah|week|weeks', 'week'],
+  ['महीना|महीने|महिना|महिने|मास|mahina|mahine|mahena|month|months', 'month'],
+  ['साल|बरस|saal|sal|baras|year|years', 'year'],
+]);
+const AGO = wordSet('पहले|पहिले|पेहले|pehle|pahle|pehele|pahile|ago|back|before|earlier');
+const LATER = wordSet('बाद|baad|later|after');
+const WITHIN = wordSet('में|me|mein|main|in');
+const SINCE = wordSet('से|se|since');
+const HAPPENED = wordSet('हो|ho|हुए|hue|huye');
+const LAST = wordSet('पिछले|पिछली|पिछला|पीछे|pichle|pichhle|pichli|pichla|picchle|last|previous');
+const NEXT = wordSet('अगले|अगली|अगला|aagle|agle|agli|agla|next|coming');
 const TARIKH = wordSet('तारीख|तारीख़|तारिख|तारीक|tarikh|tareekh|tarik|tareek|tarikh|date');
 const BAJE = wordSet('बजे|बजा|बज|baje|bje|baj|oclock|clock');
 const BAJKAR = wordSet('बजकर|बजके|bajkar|bajke');
@@ -78,12 +92,15 @@ const NEG = wordSet('नहीं|नही|ना|न|nahi|nahin|nhi|not|no');
 // Words after a number that mean it is not a time ("रात 3 बार", "शाम 500 रुपये").
 const NOT_TIME = wordSet(
   'बार|baar|bar|times|कॉल|call|calls|फ़ोन|phone|रुपये|रुपए|रुपया|rupaye|rupees|rs|लोग|लोगों|log|दिन|din|तारीख|' +
-    'एजेंट|agent|agents|आदमी|aadmi|admi|बंदे|bande|लड़के|ladke|जने',
+    'एजेंट|agent|agents|आदमी|aadmi|admi|बंदे|bande|लड़के|ladke|जने|हफ्ते|हफ्ता|सप्ताह|महीने|महीना|साल|week|weeks|month|months|year|years|days|day',
 );
 
 /** Day, part-of-day, month or clock words ("कल", "रात", "बजे"): never part of a lender name. */
 export function isDateTimeWord(norm: string): boolean {
-  return [PARTS, RELATIVE, WEEKDAYS, MONTHS].some((m) => m.has(norm)) || [TARIKH, BAJE, BAJKAR].some((w) => w.has(norm));
+  return (
+    [PARTS, RELATIVE, WEEKDAYS, MONTHS, UNITS].some((m) => m.has(norm)) ||
+    [TARIKH, BAJE, BAJKAR, AGO, LAST, NEXT].some((w) => w.has(norm))
+  );
 }
 
 function readPeriod(toks: Token[], k: number): { p: Period; end: number } | null {
@@ -117,6 +134,69 @@ function firstPart(toks: Token[]): { part: Part; index: number } | null {
 }
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** Same day n months away, clamped to the month's last day (31 Mar - 1 month = 28/29 Feb). */
+function addMonths(d: Date, n: number): Date {
+  const first = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return new Date(first.getFullYear(), first.getMonth(), Math.min(d.getDate(), last));
+}
+function shift(now: Date, unit: Unit, n: number): Date {
+  if (unit === 'day') return addDays(now, n);
+  if (unit === 'week') return addDays(now, 7 * n);
+  return addMonths(now, unit === 'month' ? n : 12 * n);
+}
+
+type RelHit = { date: string; from: number; to: number; approx: boolean; ongoing: boolean };
+
+/**
+ * Relative days: "10 दिन पहले", "दो हफ्ते पहले", "10 days back", "10 दिन से" (ongoing), "10 दिन बाद" / "10 दिन में"
+ * (future, for promises), "पिछले हफ्ते", "पिछले सोमवार", "अगले महीने".
+ */
+function findRelative(toks: Token[], used: Set<number>, now: Date, mode: DateMode): RelHit | null {
+  for (let i = 0; i < toks.length; i++) {
+    if (used.has(i)) continue;
+    // पिछले / अगले + unit or weekday
+    const last = LAST.has(toks[i].norm);
+    const next = NEXT.has(toks[i].norm);
+    if (last || next) {
+      const sign = last ? -1 : 1;
+      const w = toks[i + 1]?.norm ?? '';
+      const unit = UNITS.get(w);
+      if (unit) return { date: ymd(shift(now, unit, sign)), from: i, to: i + 2, approx: unit !== 'day', ongoing: false };
+      const wd = WEEKDAYS.get(w);
+      if (wd !== undefined) {
+        const today = now.getDay();
+        const off = last ? -(((today - wd + 7) % 7) || 7) : ((wd - today + 7) % 7) || 7;
+        return { date: ymd(addDays(now, off)), from: i, to: i + 2, approx: false, ongoing: false };
+      }
+      continue;
+    }
+    // number + unit + direction
+    const r = parseNumberAt(toks, i);
+    if (!r || !Number.isFinite(r.value) || r.value <= 0 || r.value > 400) continue;
+    let u = r.end;
+    // "दो-तीन दिन": a second number before the unit; keep the larger.
+    let n = r.value;
+    const r2 = UNITS.has(toks[u]?.norm ?? '') ? null : parseNumberAt(toks, u);
+    if (r2 && r2.value > n && r2.value <= 400) {
+      n = r2.value;
+      u = r2.end;
+    }
+    const unit = UNITS.get(toks[u]?.norm ?? '');
+    if (!unit) continue;
+    const dir = toks[u + 1]?.norm ?? '';
+    const count = Math.round(n);
+    const approx = unit !== 'day' || n !== count || r2 !== null;
+    if (AGO.has(dir)) return { date: ymd(shift(now, unit, -count)), from: i, to: u + 2, approx, ongoing: false };
+    if (SINCE.has(dir)) return { date: ymd(shift(now, unit, -count)), from: i, to: u + 2, approx, ongoing: true };
+    if (LATER.has(dir) || (mode === 'future' && WITHIN.has(dir)))
+      return { date: ymd(shift(now, unit, count)), from: i, to: u + 2, approx, ongoing: false };
+    // "10 दिन हो गए" = 10 days ago
+    if (mode === 'past' && HAPPENED.has(dir))
+      return { date: ymd(shift(now, unit, -count)), from: i, to: u + 1, approx, ongoing: false };
+  }
+  return null;
+}
 const validDate = (y: number, m: number, d: number) => {
   const dt = new Date(y, m, d);
   return dt.getFullYear() === y && dt.getMonth() === m && dt.getDate() === d ? dt : null;
@@ -218,6 +298,16 @@ export function parseDateTime(text: string, opts: { now: Date; mode: DateMode })
     }
   }
 
+  // "10 दिन पहले", "पिछले हफ्ते", "10 days back"
+  let rel: RelHit | null = null;
+  if (!date) {
+    rel = findRelative(toks, used, now, mode);
+    if (rel) {
+      date = rel.date;
+      take(rel.from, rel.to);
+    }
+  }
+
   // आज / कल / परसों / weekday
   for (let i = 0; !date && i < toks.length; i++) {
     const rel = RELATIVE.get(toks[i].norm);
@@ -310,6 +400,11 @@ export function parseDateTime(text: string, opts: { now: Date; mode: DateMode })
   if (date === undefined && hour === undefined) return null;
   const out: ParsedDateTime = { ampmKnown, text: joinSpans(s, spans) };
   if (date !== undefined) out.date = date;
+  if (rel) {
+    out.rel = s.slice(toks[rel.from].start, toks[rel.to - 1].end);
+    if (rel.approx) out.approx = true;
+    if (rel.ongoing) out.ongoing = true;
+  }
   if (hour !== undefined) {
     out.hour = hour;
     out.minute = minute ?? 0;
@@ -344,7 +439,15 @@ export function mergeDateTime(a?: ParsedDateTime, b?: ParsedDateTime): ParsedDat
   if (!a) return b ? { ...b } : undefined;
   if (!b) return { ...a };
   const out: ParsedDateTime = { ...a, text: [a.text, b.text].filter(Boolean).join(' ') };
-  if (b.date !== undefined) out.date = b.date;
+  if (b.date !== undefined) {
+    out.date = b.date;
+    delete out.approx;
+    delete out.ongoing;
+    delete out.rel;
+    if (b.approx) out.approx = true;
+    if (b.ongoing) out.ongoing = true;
+    if (b.rel) out.rel = b.rel;
+  }
   if (b.hour !== undefined) {
     out.hour = b.hour;
     out.minute = b.minute;
@@ -373,11 +476,16 @@ export function partOfDayHi(hour: number): string {
   return 'रात';
 }
 
-/** "28 नवंबर रात 10 बजे", "28 नवंबर सुबह 7:30 बजे", "10 बजे" (period unknown). */
+/**
+ * "28 नवंबर रात 10 बजे", "10 बजे" (period unknown). A relative day keeps her words and the worked-out date:
+ * "10 दिन पहले, यानी 2 दिसंबर", "पिछले हफ्ते, लगभग 5 दिसंबर", "10 दिन से, यानी 2 दिसंबर से".
+ */
 export function formatDateTimeHi(dt: ParsedDateTime): string {
   const parts: string[] = [];
   if (dt.date && /^\d{4}-\d{2}-\d{2}$/.test(dt.date)) {
-    parts.push(`${Number(dt.date.slice(8, 10))} ${HI_MONTHS[Number(dt.date.slice(5, 7)) - 1] ?? ''}`.trim());
+    const day = `${Number(dt.date.slice(8, 10))} ${HI_MONTHS[Number(dt.date.slice(5, 7)) - 1] ?? ''}`.trim();
+    const dayText = `${dt.approx ? 'लगभग ' : ''}${day}${dt.ongoing ? ' से' : ''}`;
+    parts.push(dt.rel ? `${dt.rel}, ${dt.approx ? '' : 'यानी '}${dayText}` : dayText);
   }
   if (dt.hour !== undefined) {
     const mm = dt.minute ? `:${pad(dt.minute)}` : '';
@@ -391,7 +499,8 @@ export function formatDateTimeHi(dt: ParsedDateTime): string {
 export function formatDateTimeEn(dt: ParsedDateTime): string {
   const parts: string[] = [];
   if (dt.date && /^\d{4}-\d{2}-\d{2}$/.test(dt.date)) {
-    parts.push(`${Number(dt.date.slice(8, 10))} ${EN_MONTHS[Number(dt.date.slice(5, 7)) - 1] ?? ''} ${dt.date.slice(0, 4)}`);
+    const day = `${Number(dt.date.slice(8, 10))} ${EN_MONTHS[Number(dt.date.slice(5, 7)) - 1] ?? ''} ${dt.date.slice(0, 4)}`;
+    parts.push(`${dt.ongoing ? 'since ' : dt.approx ? 'about ' : ''}${day}${dt.ongoing ? ' (ongoing)' : ''}`);
   }
   if (dt.hour !== undefined) {
     const mm = pad(dt.minute ?? 0);

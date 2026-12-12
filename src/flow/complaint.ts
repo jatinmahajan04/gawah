@@ -1,6 +1,6 @@
 // The spoken complaint flow as an explicit state table. React-free.
-import type { Complaint, RequiredSlot, RuleResult, Slots } from '../types';
-import { QUESTIONS, answerForSlot, extractSlots, findLender } from '../parse/slots';
+import type { Alternative, Complaint, RequiredSlot, RuleResult, Slots } from '../types';
+import { QUESTIONS, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findLender, saysDontKnow } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
@@ -66,7 +66,7 @@ export function nextStep(d: ComplaintData): Step {
   if (dt && dt.hour !== undefined && !dt.ampmKnown && !d.skipped.period) return { to: 'askPeriod' };
   if (!s.lender && !d.skipped.lender) return { to: 'ask-lender' };
   if (s.lender && !d.lenderConfirmed) return { to: 'confirmLender' };
-  if ((!dt || dt.hour === undefined) && !d.skipped.datetime) return { to: 'ask-datetime' };
+  if (datetimeOpen(dt) && !d.skipped.datetime) return { to: 'ask-datetime' };
   if (!s.agentSaid && !d.skipped.agentSaid) return { to: 'ask-agentSaid' };
   if (s.familyContacted === undefined && !d.skipped.familyContacted) return { to: 'ask-familyContacted' };
   return { to: 'readBack' };
@@ -179,16 +179,24 @@ function clearField(d: ComplaintData, field: EditField): void {
   }
 }
 
+const parseAnyDate = (alts: Alternative[], n: Date) =>
+  alts.some((a) => answerForSlot('datetime', a.transcript, { now: n }).datetime);
+
 // ---------- states ----------
 
 /** Answer to the question for one field (all alternatives tried), then extraction on the answer too. */
 function slotState(slot: RequiredSlot): StateDef<ComplaintData> {
   const id = `ask-${slot}`;
   return {
-    say: () => QUESTIONS[slot],
+    say: (d) => (slot === 'datetime' ? datetimeQuestion(d.slots.datetime) : QUESTIONS[slot]),
     expect: 'slot',
     onInput: (d, input, fx) => {
       const n = now(fx);
+      // "याद नहीं" for the day or time: accept it and move on, never loop.
+      if (slot === 'datetime' && input.alts.some((a) => saysDontKnow(a.transcript)) && !parseAnyDate(input.alts, n)) {
+        d.skipped.datetime = true;
+        return nextStep(d);
+      }
       const ans =
         slot === 'lender'
           ? bestOf(input.alts, (t) => ({ lender: lenderFromReply(t, n) }))
