@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearStore, loadStore } from '../store';
 import { QUESTIONS } from '../parse/slots';
-import { CONSENT_QUESTION, LOAN_AGAIN, TOPIC_QUESTION } from './complaint';
+import { CONSENT_AGAIN, CONSENT_QUESTION, LOAN_AGAIN, TOPIC_QUESTION } from './complaint';
 import {
   EDIT_QUESTION,
   GREETING,
@@ -469,15 +469,53 @@ describe('complaint flow: consent and verification', () => {
     expect(loadStore().consent).toBe(true);
   });
 
-  it('declining consent holds the complaint instead of sending it', async () => {
+  it('a "नहीं" to consent is checked once; a second "नहीं" holds the complaint', async () => {
     asFirstTimeUser();
     const { io, say } = await play(complaintFlow, {}, [EX]);
     await say('सवेरा फाइनेंस');
     await say('हाँ');
     await say('हाँ');
     await say('नहीं');
+    expect(io.lines.at(-1)).toBe(CONSENT_AGAIN);
+    expect(loadStore().complaints).toHaveLength(0);
+    await say('नहीं');
     expect(io.lines.at(-1)).toContain('रोकी गई');
     expect(loadStore().complaints[0].status).toBe('रोकी गई (जाँच बाकी)');
+  });
+
+  it('"नहीं" then "हाँ" at the check sends it (tier 1) and remembers the yes', async () => {
+    asFirstTimeUser();
+    const { io, say } = await play(complaintFlow, {}, [EX]);
+    await say('सवेरा फाइनेंस');
+    await say('हाँ');
+    await say('हाँ');
+    await say('नहीं');
+    await say('हाँ');
+    expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
+    expect(loadStore().complaints[0].verification?.tier).toBe(1);
+    expect(loadStore().consent).toBe(true);
+  });
+
+  it('a no is not remembered: the next complaint asks again', async () => {
+    asFirstTimeUser();
+    const first = await play(complaintFlow, {}, [EX]);
+    await first.say('सवेरा फाइनेंस');
+    await first.say('हाँ');
+    await first.say('हाँ');
+    await first.say('नहीं');
+    await first.say('नहीं');
+    expect(loadStore().consent).toBeUndefined();
+    asFirstTimeUser();
+    const second = await play(complaintFlow, {}, [EX]);
+    await second.say('सवेरा फाइनेंस');
+    await second.say('हाँ');
+    await second.say('हाँ');
+    expect(second.io.lines.at(-1)).toBe(CONSENT_QUESTION);
+  });
+
+  it('the consent question has no "नहीं" in it, so an echo of its last words cannot read as a refusal', () => {
+    expect(CONSENT_QUESTION).not.toMatch(/नहीं|ना\b|मत/);
+    expect(CONSENT_QUESTION.endsWith('क्या मैं यह जाँच कर लूँ?')).toBe(true);
   });
 });
 
@@ -532,5 +570,23 @@ describe('complaint flow: substance first, her exact words', () => {
     await say('एजेंट ने कहा आकर मारूंगा');
     expect(io.lines.at(-1)).toContain('"आकर मारूंगा"');
     expect(io.lines.at(-1)).toContain('धमकी या बेइज़्ज़ती');
+  });
+});
+
+describe('read-back of an unquoted story', () => {
+  beforeEach(() => clearStore());
+  it('quotes only the part about the agent, not "मेरी जो शिकायत थी … दर्ज करानी है"', async () => {
+    const { io, say } = await play(complaintFlow, {}, [
+      'मेरी जो शिकायत थी जिसमें एजेंट ने मुझे रात 10:00 बजे फोन कर कर कल धमकी दी थी वह शिकायत मुझे दर्ज करानी है',
+    ]);
+    await say('सवेरा फाइनेंस');
+    await say('हाँ');
+    // Family question may follow; answer no if asked.
+    if (!io.lines.at(-1)!.startsWith('आपकी शिकायत')) await say('नहीं');
+    const rb = io.lines.at(-1)!;
+    expect(rb).toMatch(/^आपकी शिकायत:/);
+    expect(rb).not.toContain('दर्ज करानी');
+    expect(rb).not.toContain('मेरी जो शिकायत');
+    expect(rb).toContain('"एजेंट ने मुझे रात 10:00 बजे फोन कर कर कल धमकी दी थी"');
   });
 });

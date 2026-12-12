@@ -277,7 +277,22 @@ export function findAgentWords(text: string): { text: string; quoted: boolean } 
     if (quote && hasSubstance(quote)) return { text: quote, quoted: true };
   }
   const t = findThreat(s);
-  return t ? { text: t, quoted: false } : undefined;
+  return t ? { text: tidyStatement(t), quoted: false } : undefined;
+}
+
+// Her framing around the story ("मेरी जो शिकायत थी जिसमें …", "… वह शिकायत मुझे दर्ज करानी है") is not what
+// happened; the read-back should quote only the part about the agent.
+const LEAD_RE = /^.*?(?:शिकायत|शिकायते|complaint|बात)\s*(?:थी|है|था|हैं)?\s*(?:,\s*)?(?:जिसमें|जिसमे|जिस में|jisme|jismein|jis me)\s+/i;
+const TAIL_RE =
+  /\s*(?:,\s*)?(?:(?:वह|वो|यह|ये|इसकी|उसकी|इस|उस)\s+)?(?:(?:मुझे|मेरी|मैं|मुझको|हमें)\s+)?(?:शिकायत|complaint|रिपोर्ट|report)\s+(?:मुझे\s+)?(?:दर्ज|करनी|करना|करवानी|करानी|कराना|लिखवानी|लिखानी|darj|karni|karwani|karani|likhwani)(?:\s.*)?$/i;
+const META_HEAD_RE = /^(?:मुझे|मैं|मैंने|हमें)\s+(?:एक\s+)?(?:शिकायत|complaint)\s+(?:दर्ज\s+)?(?:करनी|करना|करवानी|करानी|करवाना|करती|करता)\s+(?:है|हूँ|हूं|थी)\s*(?:,\s*)?(?:कि\s+)?/i;
+
+export function tidyStatement(clause: string): string {
+  let t = clause.trim();
+  t = t.replace(META_HEAD_RE, '').replace(LEAD_RE, '').replace(TAIL_RE, '').trim();
+  t = t.replace(/^(?:कि|ki)\s+/i, '').trim();
+  // Keep her full clause if trimming lost the threat itself.
+  return t && findThreat(t) ? t : clause.trim();
 }
 
 export function findAgentSaid(text: string): string | undefined {

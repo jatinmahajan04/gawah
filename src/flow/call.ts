@@ -5,10 +5,10 @@ import { formatDateTimeHi, ymd } from '../parse/datetime';
 import { numberToHindiWord } from '../parse/numbers';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint } from '../complaint';
-import { getConsent, loadStore, nextSeq, saveCall, saveComplaint, savePromise, setConsent, updateCall } from '../store';
+import { getConsent, loadStore, nextSeq, saveCall, saveComplaint, savePromise, updateCall } from '../store';
 import type { CallView, Effects, FlowDef, StateDef } from './types';
 import { bestOf, retry, unclearYesNo } from './runner';
-import { CONSENT_QUESTION } from './complaint';
+import { consentStates } from './complaint';
 import { filedLine, verify } from '../verify';
 import { buildChain, ruleTags, sealOf } from '../evidence';
 
@@ -224,26 +224,13 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
     offer: {
       say: (d) => `${callSummaryHi(d.rules, d.dt)} शिकायत भेज दूँ?`,
       expect: 'yesno',
-      onInput: () => (getConsent() === undefined ? { to: 'consent' } : { to: 'file' }),
+      onInput: () => (getConsent() !== true ? { to: 'consent' } : { to: 'file' }),
       onNo: () => ({ to: 'declined' }),
       onUnclear: unclearYesNo('offer'),
       onSilence: 'repeat',
     },
 
-    consent: {
-      say: () => CONSENT_QUESTION,
-      expect: 'yesno',
-      onInput: () => {
-        setConsent(true);
-        return { to: 'file' };
-      },
-      onNo: () => {
-        setConsent(false);
-        return { to: 'file' };
-      },
-      onUnclear: unclearYesNo('consent'),
-      onSilence: 'repeat',
-    },
+    ...consentStates(),
 
     file: sayOnly(
       () => null,

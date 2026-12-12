@@ -7,11 +7,11 @@ import { answerForSlot, extractPromise, formatPromiseHi } from '../parse/slots';
 import { formatDateTimeHi, toLocalISO, ymd } from '../parse/datetime';
 import { brokenRules } from '../rules';
 import { buildComplaint } from '../complaint';
-import { getConsent, loadStore, nextSeq, saveCall, saveComplaint, savePromise, setConsent, updateCall } from '../store';
+import { getConsent, loadStore, nextSeq, saveCall, saveComplaint, savePromise, updateCall } from '../store';
 import { buildChain, ruleTags, sealOf, type EvidenceDraft } from '../evidence';
 import { filedLine, verify } from '../verify';
 import { CLEAN_CALL, DECLINED_CALL, DISCLOSURE, callRules, callSummaryHi, sayOnly } from './call';
-import { CONSENT_QUESTION } from './complaint';
+import { consentStates } from './complaint';
 import { bestOf, retry, unclearYesNo } from './runner';
 
 export const WITNESS_INTRO = 'फ़ोन को स्पीकर पर रखकर पास रखिए। कॉल खत्म हो तो "कॉल खत्म" बोलिए या रोकिए बटन दबाइए।';
@@ -193,26 +193,13 @@ export const witnessFlow: FlowDef<WitnessData, void> = {
     offer: {
       say: (d) => `${callSummaryHi(d.rules, d.dt!)} शिकायत भेज दूँ?`,
       expect: 'yesno',
-      onInput: () => (getConsent() === undefined ? { to: 'consent' } : { to: 'file' }),
+      onInput: () => (getConsent() !== true ? { to: 'consent' } : { to: 'file' }),
       onNo: () => ({ to: 'declined' }),
       onUnclear: unclearYesNo('offer'),
       onSilence: 'repeat',
     },
 
-    consent: {
-      say: () => CONSENT_QUESTION,
-      expect: 'yesno',
-      onInput: () => {
-        setConsent(true);
-        return { to: 'file' };
-      },
-      onNo: () => {
-        setConsent(false);
-        return { to: 'file' };
-      },
-      onUnclear: unclearYesNo('consent'),
-      onSilence: 'repeat',
-    },
+    ...consentStates(),
 
     file: sayOnly(
       () => null,

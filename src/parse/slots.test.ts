@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findAgentWords,
   QUESTIONS,
   answerForSlot,
   extractPromise,
@@ -215,5 +216,22 @@ describe('robustness', () => {
 
   it('splitClauses keeps "2,000" intact', () => {
     expect(splitClauses('EMI 2,000 है, और कुछ नहीं')).toEqual(['EMI 2,000 है', 'कुछ नहीं']);
+  });
+});
+
+describe('her framing is not quoted as what happened', () => {
+  it.each([
+    ['मेरी जो शिकायत थी जिसमें एजेंट ने मुझे 10:00 बजे फोन कर कर कल धमकी दी थी वह शिकायत मुझे दर्ज करानी है', 'एजेंट ने मुझे 10:00 बजे फोन कर कर कल धमकी दी थी'],
+    ['मुझे शिकायत करनी है कि एजेंट ने कल रात धमकी दी', 'एजेंट ने कल रात धमकी दी'],
+    ['एजेंट ने धमकी दी, शिकायत दर्ज करनी है', 'एजेंट ने धमकी दी'],
+  ])('%s', (said, expected) => {
+    expect(findAgentWords(said)).toEqual({ text: expected, quoted: false });
+  });
+
+  it('her quoted words of the agent are untouched', () => {
+    expect(findAgentWords('कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे')).toEqual({
+      text: 'घर आकर सबके सामने बेइज़्ज़ती करेंगे',
+      quoted: true,
+    });
   });
 });

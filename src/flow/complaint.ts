@@ -20,8 +20,39 @@ export const PERIOD_QUESTION = 'सुबह या रात?';
 export const LENDER_AGAIN = 'कंपनी का नाम फिर से बताइए।';
 export const EDIT_QUESTION = 'क्या बदलना है?';
 export const EDIT_OPTIONS = 'कंपनी का नाम, दिन और समय, एजेंट की बात, या घरवालों की बात?';
+// No "नहीं" anywhere in the question: an echo of its own last words must never read as her "no".
 export const CONSENT_QUESTION =
-  'शिकायत पक्की करने के लिए, क्या मैं क्रेडिट ब्यूरो से जाँच लूँ कि इस कंपनी में आपका लोन चल रहा है? आपका नंबर इसी फ़ोन से लिया जाएगा। लेंडर को कुछ नहीं बताया जाएगा।';
+  'शिकायत पक्की करने के लिए मैं क्रेडिट ब्यूरो से देखूँगा कि इस कंपनी में आपका लोन चल रहा है। आपका नंबर इसी फ़ोन से लिया जाएगा, और यह बात लेंडर से छुपी रहेगी। क्या मैं यह जाँच कर लूँ?';
+/** Asked once after a "no": a no means the complaint is held, so make sure she meant it. */
+export const CONSENT_AGAIN = 'जाँच के बिना शिकायत RBI को भेजी नहीं जा सकेगी, सिर्फ़ सहेजी जाएगी। जाँच कर लूँ?';
+
+/** Consent states shared by every flow that files. Only a yes is remembered; after a no she is asked again next time. */
+export function consentStates<D>(): Record<'consent' | 'consentAgain', StateDef<D>> {
+  return {
+    consent: {
+      say: () => CONSENT_QUESTION,
+      expect: 'yesno',
+      onInput: () => {
+        setConsent(true);
+        return { to: 'file' };
+      },
+      onNo: () => ({ to: 'consentAgain' }),
+      onUnclear: unclearYesNo('consent'),
+      onSilence: 'repeat',
+    },
+    consentAgain: {
+      say: () => CONSENT_AGAIN,
+      expect: 'yesno',
+      onInput: () => {
+        setConsent(true);
+        return { to: 'file' };
+      },
+      onNo: () => ({ to: 'file' }),
+      onUnclear: unclearYesNo('consentAgain'),
+      onSilence: 'repeat',
+    },
+  };
+}
 export const SAVED_LINE = 'रिकॉर्ड सहेज लिया गया।';
 export const NOT_SAVED_LINE = 'ठीक है, रिकॉर्ड नहीं सहेजा।';
 const NOT_UNDERSTOOD = 'माफ़ कीजिए, समझ नहीं आया।';
@@ -531,7 +562,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       onInput: (d, input, fx) => {
         d.log.push({ at: fx.now().toISOString(), who: 'gawah', kind: 'readback', text: readBackText(d.slots, d.rules) });
         logHer(d, fx, 'confirm', input.text || 'हाँ');
-        return brokenRules(d.rules).length && getConsent() === undefined ? { to: 'consent' } : { to: 'file' };
+        return brokenRules(d.rules).length && getConsent() !== true ? { to: 'consent' } : { to: 'file' };
       },
       onNo: (d, input, fx) => {
         d.editTries = 0;
@@ -587,20 +618,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       onNo: null,
     },
 
-    consent: {
-      say: () => CONSENT_QUESTION,
-      expect: 'yesno',
-      onInput: () => {
-        setConsent(true);
-        return { to: 'file' };
-      },
-      onNo: () => {
-        setConsent(false);
-        return { to: 'file' };
-      },
-      onUnclear: unclearYesNo('consent'),
-      onSilence: 'repeat',
-    },
+    ...consentStates<ComplaintData>(),
 
     file: {
       say: () => null,
