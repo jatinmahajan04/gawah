@@ -1,6 +1,6 @@
 // The spoken complaint flow as an explicit state table. React-free.
 import type { Alternative, AmendKind, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots } from '../types';
-import { QUESTIONS, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow } from '../parse/slots';
+import { QUESTIONS, wantsToStop, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
@@ -118,6 +118,34 @@ export function updateTarget(text: string): Complaint | null {
 }
 
 export const UPDATE_PREFIX = 'यह आपकी पहले वाली शिकायत के बारे में लगता है।';
+
+/** She said she does not want to file: stop, keep nothing. */
+export const STOPPED_LINE = 'ठीक है, शिकायत नहीं भेजी और कुछ सहेजा नहीं गया। जब चाहें, माइक दबाकर फिर से बताइए।';
+export const NOT_STARTED_LINE = 'ठीक है, कोई शिकायत दर्ज नहीं की। जब चाहें, माइक दबाकर बताइए।';
+const WITHDRAW_WORD = /वापस|wapas|withdraw/i;
+
+// States where "शिकायत नहीं करवानी" cannot mean stop: nothing is being collected there.
+const NO_STOP = new Set(['greeting', 'readBack', 'file', 'filed', 'updated', 'answered', 'routedSaved', 'notSaved', 'stopped', 'notStarted']);
+
+/** Any state that listens: "मुझे शिकायत नहीं दर्ज करवानी" ends the complaint there, before anything is saved. */
+function withStop(states: FlowDef<ComplaintData, ComplaintOpts>['states']): FlowDef<ComplaintData, ComplaintOpts>['states'] {
+  const out: FlowDef<ComplaintData, ComplaintOpts>['states'] = {};
+  for (const [id, def] of Object.entries(states)) {
+    if (NO_STOP.has(id) || def.expect === 'none') {
+      out[id] = def;
+      continue;
+    }
+    const onNo = def.onNo;
+    // At the check question, "जाँच नहीं करवानी" is a no to the check; only "शिकायत नहीं…" stops.
+    const stops = (t: string) => wantsToStop(t) && (!id.startsWith('consent') || COMPLAINT_WORD.test(t));
+    out[id] = {
+      ...def,
+      onInput: (d, input, fx) => (stops(input.text) ? { to: 'stopped' } : def.onInput(d, input, fx)),
+      onNo: onNo ? (d, input, fx) => (stops(input.text) ? { to: 'stopped' } : onNo(d, input, fx)) : null,
+    };
+  }
+  return out;
+}
 
 export const FAMILY_WHO = 'किससे बात की? घर में किसी से, पड़ोसी से, या किसी और से?';
 /** Rule-based tries on a field before the optional LLM reads her answer (with her whole story for context). */
@@ -510,6 +538,10 @@ function applyAnswer(d: ComplaintData, slot: RequiredSlot, ans: Partial<Slots>):
 
 /** First thing she says: the router picks the module before any field is filled. */
 async function describe(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
+  // "मुझे शिकायत नहीं दर्ज करवानी": nothing to take. (Taking back a filed one says "वापस" or names it.)
+  if (wantsToStop(input.text) && !WITHDRAW_WORD.test(input.text) && !findComplaint(input.text, loadStore().complaints)) {
+    return { to: 'notStarted' };
+  }
   const target = updateTarget(input.text);
   if (target) {
     d.update = { ref: target.ref, text: input.text.trim() };
@@ -940,3 +972,24 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     },
   },
 };
+
+// Stopping: she said she does not want to file. Added to every listening state, before anything is saved.
+complaintFlow.states = withStop({
+  ...complaintFlow.states,
+  stopped: {
+    say: () => STOPPED_LINE,
+    expect: 'none',
+    onInput: () => ({ end: true }),
+    onUnclear: retry,
+    onSilence: 'repeat',
+    onNo: null,
+  },
+  notStarted: {
+    say: () => NOT_STARTED_LINE,
+    expect: 'none',
+    onInput: () => ({ end: true }),
+    onUnclear: retry,
+    onSilence: 'repeat',
+    onNo: null,
+  },
+});

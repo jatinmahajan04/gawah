@@ -242,6 +242,35 @@ export function findLender(text: string): string | undefined {
   return undefined;
 }
 
+// ---------- she does not want to file ----------
+
+/** "मुझे शिकायत नहीं दर्ज करवानी", "नहीं करनी", "रहने दो", "cancel": stop taking the complaint. */
+const STOP_RE = new RegExp(
+  [
+    '(?:नहीं|नही|ना)\\s+(?:दर्ज\\s+)?(?:करवानी|करवाना|करानी|कराना|करनी|करना|लिखवानी|लिखवाना)(?![\\p{L}\\p{M}])',
+    'दर्ज\\s+(?:नहीं|नही)\\s+(?:करवानी|करवाना|करानी|कराना|करनी|करना)',
+    '(?:शिकायत|कंप्लेंट|कम्प्लेंट|complaint)\\s+(?:नहीं|नही)\\s+(?:चाहिए|करनी|करना|करवानी|करवाना)',
+    'रहने\\s+(?:दो|दीजिए|दीजिये)',
+    'छोड़\\s+(?:दो|दीजिए|दीजिये)',
+    '(?:^|\\s)(?:cancel|stop)(?:\\s|$)',
+    'nahi\\s+(?:karni|karwani|karna|karwana)',
+    'rehne\\s+do',
+  ].join('|'),
+  'iu',
+);
+// "एजेंट ने कहा शिकायत नहीं करनी वरना…" is the agent's threat she is reporting, not her wish to stop.
+const REPORTED_RE = /उसने|उन्होंने|एजेंट|agent|वसूली|रिकवरी|धमकी|वरना|नहीं\s+तो|varna/iu;
+export function wantsToStop(text: string): boolean {
+  const t = String(text ?? '');
+  return STOP_RE.test(t) && !REPORTED_RE.test(t);
+}
+// Words that are never part of a company name.
+const NOT_LENDER = new Set(
+  ['शिकायत', 'कंप्लेंट', 'complaint', 'दर्ज', 'करवानी', 'करवाना', 'करानी', 'करनी', 'करना', 'चाहिए', 'चाहता', 'चाहती', 'मुझे', 'मैं', 'मेरी', 'मेरा'].map(
+    normalizeHi,
+  ),
+);
+
 // ---------- agent's words ----------
 
 const SAID_RE =
@@ -372,8 +401,8 @@ export function answerForSlot(slot: RequiredSlot, text: string, opts: { now: Dat
     case 'lender': {
       const found = findLender(s);
       if (found) return { lender: found };
-      if (findInClauses(s, DONT_KNOW)) return {};
-      const words = tokenize(s).filter((t) => !FILLER.has(t.norm));
+      if (findInClauses(s, DONT_KNOW) || wantsToStop(s)) return {};
+      const words = tokenize(s).filter((t) => !FILLER.has(t.norm) && !NOT_LENDER.has(t.norm));
       return words.length ? { lender: words.map((t) => displayWord(t.raw)).join(' ') } : {};
     }
     case 'datetime': {
