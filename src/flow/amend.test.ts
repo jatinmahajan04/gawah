@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearStore, loadStore } from '../store';
 import { verifyChain } from '../evidence';
-import { complaintFlow } from './complaint';
+import { UPDATE_PREFIX, complaintFlow } from './complaint';
 import { AMEND_PICK, AMEND_WHAT, amendFlow, askFlow, wantsAmend } from './ask';
 import { SCREEN_TEXT_LINE } from './runner';
 import { play } from './testkit';
@@ -95,5 +95,43 @@ describe('changing a filed complaint by voice', () => {
     await say('उसने कुछ नहीं कहा था, गलती से बोल दिया');
     await say('हाँ');
     expect(loadStore().complaints[0].amendments?.[0].kind).toBe('soften');
+  });
+});
+
+describe('telling Gawah about a filed complaint from the home screen', () => {
+  it('"अब कोई दिक्कत नहीं" about the same company is added to that complaint, not filed as a new one', async () => {
+    const original = await fileOne('सवेरा फाइनेंस');
+    const { io, runner, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस वालों ने फ़ोन करके बोला कि अब कोई दिक्कत नहीं है']);
+    expect(io.lines.at(-1)).toBe(
+      `${UPDATE_PREFIX} सवेरा फाइनेंस वाली शिकायत में यह जोड़ दूँ: "सवेरा फाइनेंस वालों ने फ़ोन करके बोला कि अब कोई दिक्कत नहीं है"? आपकी पहली बात वैसी ही रहेगी।`,
+    );
+    await say('हाँ');
+    expect(io.lines.at(-1)).toContain('RBI आपसे अपने नंबर से खुद बात करेगा');
+    expect(runner.getSnapshot().state).toBe('done');
+    const list = loadStore().complaints;
+    expect(list).toHaveLength(1);
+    expect(list[0].ref).toBe(original.ref);
+    expect(list[0].amendments?.[0].kind).toBe('soften');
+    expect(await verifyChain(list[0].chain!)).toEqual({ ok: true });
+  });
+
+  it('"नहीं, यह नई बात है" goes on as a new complaint', async () => {
+    await fileOne('सवेरा फाइनेंस');
+    const { io, say } = await play(complaintFlow, {}, ['पिछली शिकायत के बाद उजाला फाइनेंस के एजेंट ने कल रात 11 बजे फ़ोन करके गाली दी']);
+    expect(io.lines.at(-1)!.startsWith(UPDATE_PREFIX)).toBe(true);
+    await say('नहीं');
+    expect(io.lines.at(-1)).not.toContain(UPDATE_PREFIX);
+    expect(loadStore().complaints[0].amendments).toBeUndefined();
+  });
+
+  it('an ordinary new complaint is not mistaken for an update', async () => {
+    await fileOne('सवेरा फाइनेंस');
+    const { io } = await play(complaintFlow, {}, [EXAMPLE]);
+    expect(io.lines.some((l) => l.includes(UPDATE_PREFIX))).toBe(false);
+  });
+
+  it('with no complaints yet, update-sounding words start a normal complaint', async () => {
+    const { io } = await play(complaintFlow, {}, ['सवेरा वालों ने बोला अब कोई दिक्कत नहीं है']);
+    expect(io.lines.some((l) => l.includes(UPDATE_PREFIX))).toBe(false);
   });
 });

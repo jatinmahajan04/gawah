@@ -18,7 +18,8 @@ const WITHDRAW = phrases(
 const SOFTEN = phrases(
   'गलती से|गलतफहमी|गलत फहमी|मैंने गलत|मैंने झूठ|गलत बोल दिया|ज्यादा बोल दिया|बढ़ा चढ़ा|बढ़ा-चढ़ा|ठीक से बात|अच्छे से बात|प्यार से बात|' +
     'तमीज से|आराम से बात|कुछ नहीं कहा|कुछ नहीं बोला|धमकी नहीं दी|धमकी नहीं दिया|गाली नहीं दी|बदतमीजी नहीं|वो सही थे|वह सही थे|' +
-    'उनकी गलती नहीं|मेरी गलती|misunderstanding|galti se|kuch nahi kaha|politely',
+    'उनकी गलती नहीं|मेरी गलती|misunderstanding|galti se|kuch nahi kaha|politely|' +
+    'अब कोई दिक्कत नहीं|अब कोई परेशानी नहीं|अब कोई समस्या नहीं|कोई दिक्कत नहीं है|कोई परेशानी नहीं है|सब ठीक हो गया|no issue|koi dikkat nahi',
 );
 
 const includesAny = (text: string, list: string[]) => {

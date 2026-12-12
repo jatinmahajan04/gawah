@@ -6,7 +6,9 @@ import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint, readBackText } from '../complaint';
-import { getConsent, loadStore, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
+import { findComplaint, getConsent, loadStore, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
+import { amendComplaint, amendSavedLine, classifyAmendment } from '../amend';
+import { amendReadBack } from './ask';
 import { filedLine, verify } from '../verify';
 import { buildChain, ruleTags, sealOf, type EvidenceDraft } from '../evidence';
 import { moduleById, type ModuleDef } from '../modules/registry';
@@ -93,7 +95,25 @@ export type ComplaintData = {
   log: EvidenceDraft[];
   /** "किससे बात की?" already asked after a bare "हाँ" to the family question. */
   askedFamilyWho: boolean;
+  /** She seems to be updating a complaint she already filed: which one, what she said, and the reply. */
+  update?: { ref: string; text: string; line?: string };
 };
+
+// "पहले वाली शिकायत…", "अब कोई दिक्कत नहीं", "मामला सुलझ गया": about a complaint she already filed.
+const UPDATE_RE =
+  /(?:पहले|पिछली|पिछले|उसी|उस|मेरी|अपनी)\s+(?:वाली\s+)?(?:शिकायत|complaint)\s+(?:में|मे|को|का|के)|शिकायत\s+(?:में|मे)\s+(?:कुछ\s+)?(?:जोड़|जोड|बदल)|अब\s+(?:कोई|कुछ)\s+(?:दिक्कत|दिक़्क़त|परेशानी|समस्या|issue|problem|tension)\s+(?:नहीं|नही)|सब\s+ठीक\s+हो\s+गया|मामला\s+(?:सुलझ|खत्म|ख़त्म)|(?:no|koi)\s+(?:issue|dikkat)/i;
+
+/** A complaint she already filed that these words seem to change, or null for a new complaint. */
+export function updateTarget(text: string): Complaint | null {
+  const list = loadStore().complaints;
+  if (!list.length) return null;
+  if (!UPDATE_RE.test(text) && classifyAmendment(text) === 'add') return null;
+  const named = findComplaint(text, list);
+  if (named) return named;
+  return [...list].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+}
+
+export const UPDATE_PREFIX = 'यह आपकी पहले वाली शिकायत के बारे में लगता है।';
 
 export const FAMILY_WHO = 'किससे बात की? घर में किसी से, पड़ोसी से, या किसी और से?';
 /** Rule-based tries on a field before the optional LLM is asked to read her answer. */
@@ -339,6 +359,15 @@ function applyAnswer(d: ComplaintData, slot: RequiredSlot, ans: Partial<Slots>):
 
 /** First thing she says: the router picks the module before any field is filled. */
 async function describe(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
+  const target = updateTarget(input.text);
+  if (target) {
+    d.update = { ref: target.ref, text: input.text.trim() };
+    return { to: 'isUpdate' };
+  }
+  return describeNew(d, input, fx);
+}
+
+async function describeNew(d: ComplaintData, input: Input, fx: Effects): Promise<Step> {
   const r = routeComplaint(input.alts);
   if (r.kind === 'vague' && d.vagueTries < 1) {
     d.vagueTries++;
@@ -405,6 +434,41 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       expect: 'free',
       long: true,
       onInput: describe,
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
+    // ---- an update to a complaint she already filed: appended to it, never a new record ----
+    isUpdate: {
+      say: (d) => {
+        const c = loadStore().complaints.find((x) => x.ref === d.update?.ref);
+        return `${UPDATE_PREFIX} ${amendReadBack(c, d.update?.text ?? '')}`;
+      },
+      expect: 'yesno',
+      onInput: async (d, _input, fx) => {
+        const c = loadStore().complaints.find((x) => x.ref === d.update?.ref);
+        if (!c || !d.update) return { to: 'greeting' };
+        const updated = await amendComplaint(c, d.update.text, now(fx));
+        saveComplaint(updated);
+        d.update.line = amendSavedLine(updated.amendments!.at(-1)!.kind);
+        fx.showLetter(updated);
+        return { to: 'updated' };
+      },
+      // Not about the old complaint: treat what she said as a new one.
+      onNo: (d, _input, fx) => {
+        const text = d.update?.text ?? '';
+        d.update = undefined;
+        return describeNew(d, { text, alts: [{ transcript: text, confidence: 1 }] }, fx);
+      },
+      onUnclear: unclearYesNo('isUpdate'),
+      onSilence: 'repeat',
+    },
+
+    updated: {
+      say: (d) => d.update?.line ?? SAVED_LINE,
+      expect: 'none',
+      onInput: () => ({ end: true }),
       onUnclear: retry,
       onSilence: 'repeat',
       onNo: null,
