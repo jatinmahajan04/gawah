@@ -228,7 +228,7 @@ export const witnessFlow: FlowDef<WitnessData, void> = {
           drafts.push({ at: d.result!.endedAt, who: 'gawah', kind: 'audio', text: `कॉल की आवाज़ (${audio.mime}, ${audio.bytes} bytes)`, audioHash: audio.hash });
         const chain = await buildChain(drafts);
         const r3 = d.rules.find((r) => r.id === 3);
-        const slots: Slots = { datetime: d.dt!, agentSaid: agentText(d), familyContacted: r3?.status === 'fail' };
+        const slots: Slots = { datetime: d.dt!, agentSaid: agentText(d), agentSaidQuoted: true, familyContacted: r3?.status === 'fail' };
         if (d.lender) slots.lender = d.lender;
         if (r3?.status === 'fail' && r3.evidence) slots.familyEvidence = r3.evidence;
         const v = verify({ slots, rules: d.rules, source: 'call', consent: getConsent() === true, confirmed: true, evidence: d.lines, others: loadStore().complaints });

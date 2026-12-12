@@ -1,35 +1,43 @@
 // Read-back text, reference numbers and the bilingual complaint letter.
 import type { CallLine, Complaint, ComplaintStatus, EvidenceItem, EvidenceSeal, LoanType, RuleResult, Slots, Verification } from './types';
 import { TIER_EN, TIER_HI } from './verify';
-import { brokenRules } from './rules';
+import { CALL_HOURS, brokenRules } from './rules';
 import { EN_MONTHS, HI_MONTHS, formatDateTimeEn, formatDateTimeHi, ymd } from './parse/datetime';
 import { numberToHindiWord } from './parse/numbers';
-import { isDisclosureThreat, relationIn } from './parse/slots';
 
 const joinHi = (xs: string[]) =>
   xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} और ${xs[xs.length - 1]}`;
 
-// Feminine relation words take "आपकी" ("आपकी सास को").
-const FEMININE = new Set(['बहन', 'पत्नी', 'बेटी', 'सास', 'माँ', 'सहेली']);
+/** Short spoken name of each broken rule, specific to this complaint ("शाम 6 बजे के बाद फ़ोन"). */
+function ruleNamesHi(slots: Slots, broken: RuleResult[]): string[] {
+  const hours = CALL_HOURS[slots.loanType ?? 'microfinance'];
+  const early = (slots.datetime?.hour ?? 12) < 12;
+  const name: Record<number, string> = {
+    1: early ? `सुबह ${hours.from / 60} बजे से पहले फ़ोन` : `शाम ${hours.to / 60 - 12} बजे के बाद फ़ोन`,
+    2: 'धमकी या बेइज़्ज़ती',
+    3: 'घरवालों या पड़ोसियों से संपर्क',
+    4: 'बार-बार फ़ोन',
+  };
+  return broken.map((r) => name[r.id]);
+}
 
-/** Short spoken action per broken rule ("धमकी दी", "आपके भाई को फ़ोन किया"). */
-function actionPhrases(slots: Slots, broken: RuleResult[]): string[] {
-  const has = (id: number) => broken.some((r) => r.id === id);
-  const out: string[] = [];
-  if (has(2)) out.push('धमकी दी');
-  if (has(3)) {
-    const ev = [slots.familyEvidence, broken.find((r) => r.id === 3)?.evidence].filter(Boolean).join(' ');
-    const rel = relationIn(ev) ?? 'घरवालों';
-    const your = FEMININE.has(rel) ? 'आपकी' : 'आपके';
-    if (isDisclosureThreat(ev)) out.push(has(2) ? `${your} ${rel} को बताने की बात कही` : `${your} ${rel} को बताने की धमकी दी`);
-    else out.push(`${your} ${rel} को फ़ोन किया`);
-  }
-  if (has(4)) out.push('बार-बार फ़ोन किया');
-  if (out.length === 0 && has(1)) {
-    const h = slots.datetime?.hour ?? 0;
-    out.push(h < 12 ? 'बहुत सुबह फ़ोन किया' : 'देर से फ़ोन किया');
-  }
-  return out;
+const unpunct = (t: string) => t.trim().replace(/[\s।.!?,]+$/u, '');
+
+/** Who did what, in her own words: the agent's quoted words, or her account. */
+function agentPart(slots: Slots): string {
+  const by = slots.lender ? `${slots.lender} के एजेंट` : 'एजेंट';
+  if (!slots.agentSaid) return `${by} ने फ़ोन किया`;
+  const said = unpunct(slots.agentSaid);
+  return slots.agentSaidQuoted === false ? `${by} के बारे में आपने बताया, "${said}"` : `${by} ने कहा, "${said}"`;
+}
+
+/** What she said about family or neighbours, exactly; nothing assumed from a bare "हाँ". */
+function familyPart(slots: Slots): string {
+  if (slots.familyContacted !== true) return '';
+  const ev = slots.familyEvidence ? unpunct(slots.familyEvidence) : '';
+  if (!ev) return ' आपने बताया कि घर या पड़ोस में किसी से बात की गई।';
+  if (slots.agentSaid && (slots.agentSaid.includes(ev) || ev.includes(slots.agentSaid))) return '';
+  return ` घर-परिवार के बारे में आपने बताया, "${ev}"।`;
 }
 
 /** The day and time for the read-back, saying plainly what she couldn't tell. */
@@ -41,17 +49,15 @@ function whenSpoken(dt?: Slots['datetime']): string {
   return known;
 }
 
-/** The read-back question before filing. */
+/** The read-back question before filing: her own words, then exactly which rules they break. */
 export function readBackText(slots: Slots, rules: RuleResult[]): string {
   const broken = brokenRules(rules);
-  const when = whenSpoken(slots.datetime);
-  const who = slots.lender ? `${slots.lender} के एजेंट ने` : 'एजेंट ने';
-  const actions = actionPhrases(slots, broken);
-  const summary = `आपकी शिकायत: ${when ? `${when}, ` : ''}${who} ${actions.length ? joinHi(actions) : 'फ़ोन किया'}।`;
+  const count = slots.callCount !== undefined ? ` उस दिन ${slots.callCount} बार फ़ोन आया।` : '';
+  const summary = `आपकी शिकायत: ${whenSpoken(slots.datetime)}, ${agentPart(slots)}।${familyPart(slots)}${count}`;
   const n = broken.length;
   if (n === 0) return `${summary} इसमें RBI का कोई नियम टूटा हुआ नहीं दिखता। फिर भी रिकॉर्ड सहेज दूँ?`;
-  const count = n === 1 ? 'एक नियम' : `${numberToHindiWord(n)} नियमों`;
-  return `${summary} यह RBI के ${count} के ख़िलाफ़ है। भेज दूँ?`;
+  const which = n === 1 ? 'एक नियम' : `${numberToHindiWord(n)} नियमों`;
+  return `${summary} यह RBI के ${which} के ख़िलाफ़ है: ${joinHi(ruleNamesHi(slots, broken))}। भेज दूँ?`;
 }
 
 /** GW-YYYYMMDD-NNN */
@@ -205,7 +211,7 @@ export function buildComplaint(args: BuildArgs): Complaint {
   const when = slots.datetime?.date !== undefined && slots.datetime.hour !== undefined;
   hi.push(
     '',
-    `कृपया ${when ? `${whenHi} की ` : ''}इस कॉल की रिकॉर्डिंग लेंडर से मंगाकर जाँच करें, एजेंट पर कार्रवाई करें, और मेरी पहचान लेंडर से गोपनीय रखें।`,
+    `कृपया अपनी जाँच में लेंडर की ${when ? `${whenHi} की ` : ''}रिकॉर्ड की गई वसूली कॉल देखें, मेरा नाम बताए बिना, और एजेंट पर कार्रवाई करें। मेरी पहचान लेंडर से गोपनीय रखें।`,
     '',
     `स्थिति: ${status}`,
     'डेमो: यह शिकायत असल में नहीं भेजी गई।',
@@ -213,7 +219,7 @@ export function buildComplaint(args: BuildArgs): Complaint {
   );
   en.push(
     '',
-    `Please obtain the lender's recording of this recovery call${when ? ` (${whenEn})` : ''}, investigate, act against the agent, and keep my identity confidential from the lender. From 1 January 2027, RBI's directions of 6 August 2026 require lenders to record recovery calls and keep the recordings for six months.`,
+    `Please verify this through a supervisory review of the lender's recorded recovery calls${when ? ` around ${whenEn}` : ''}, without disclosing my identity or that a complaint was made, and act against the agent. From 1 January 2027, RBI's directions of 6 August 2026 require lenders to record recovery calls and keep the recordings for six months.`,
     '',
     `Status: ${status === 'भेजी गई (डेमो)' ? 'Sent (demo)' : status === 'सहेजी गई' ? 'Saved' : 'Held: verification incomplete, not sent'}`,
     DEMO_FOOTER,

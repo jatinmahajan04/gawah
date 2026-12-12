@@ -1,6 +1,6 @@
 // The spoken complaint flow as an explicit state table. React-free.
 import type { Alternative, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots } from '../types';
-import { QUESTIONS, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findLender, saysDontKnow } from '../parse/slots';
+import { QUESTIONS, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
@@ -21,7 +21,7 @@ export const LENDER_AGAIN = 'कंपनी का नाम फिर से �
 export const EDIT_QUESTION = 'क्या बदलना है?';
 export const EDIT_OPTIONS = 'कंपनी का नाम, दिन और समय, एजेंट की बात, या घरवालों की बात?';
 export const CONSENT_QUESTION =
-  'शिकायत पक्की करने के लिए, क्या मैं आपका फ़ोन नंबर और लोन की जानकारी जाँच लूँ? लेंडर को कुछ नहीं बताया जाएगा।';
+  'शिकायत पक्की करने के लिए, क्या मैं क्रेडिट ब्यूरो से जाँच लूँ कि इस कंपनी में आपका लोन चल रहा है? आपका नंबर इसी फ़ोन से लिया जाएगा। लेंडर को कुछ नहीं बताया जाएगा।';
 export const SAVED_LINE = 'रिकॉर्ड सहेज लिया गया।';
 export const NOT_SAVED_LINE = 'ठीक है, रिकॉर्ड नहीं सहेजा।';
 const NOT_UNDERSTOOD = 'माफ़ कीजिए, समझ नहीं आया।';
@@ -60,7 +60,13 @@ export type ComplaintData = {
   record?: RoutedRecord;
   /** Everything she said and confirmed, with times, for the evidence chain. */
   log: EvidenceDraft[];
+  /** "किससे बात की?" already asked after a bare "हाँ" to the family question. */
+  askedFamilyWho: boolean;
 };
+
+export const FAMILY_WHO = 'किससे बात की? घर में किसी से, पड़ोसी से, या किसी और से?';
+/** Rule-based tries on a field before the optional LLM is asked to read her answer. */
+export const LLM_AFTER_TRIES = 2;
 
 const logHer = (d: ComplaintData, fx: Effects, kind: EvidenceDraft['kind'], text: string) => {
   if (!text) return;
@@ -88,23 +94,48 @@ function fillMissing(d: ComplaintData, ex: Slots): void {
   if (ex.callCount !== undefined && s.callCount === undefined) s.callCount = ex.callCount;
 }
 
-/** What to do next: first open question in asking order, else the read-back. */
+/**
+ * What to do next. The complaint's substance comes first: what the agent did, then when (each answer is
+ * checked for substance as it comes in), then the company, then family. The RBI rules run once all of it
+ * is in, just before the read-back, because the family answer decides rule 3.
+ */
 export function nextStep(d: ComplaintData): Step {
   const s = d.slots;
   const dt = s.datetime;
+  if (!s.agentSaid && !d.skipped.agentSaid) return { to: 'ask-agentSaid' };
   if (dt && dt.hour !== undefined && !dt.ampmKnown && !d.skipped.period) return { to: 'askPeriod' };
+  if (datetimeOpen(dt) && !d.skipped.datetime) return { to: 'ask-datetime' };
   if (!s.lender && !d.skipped.lender) return { to: 'ask-lender' };
   if (s.lender && !d.lenderConfirmed) return { to: 'confirmLender' };
-  if (datetimeOpen(dt) && !d.skipped.datetime) return { to: 'ask-datetime' };
-  if (!s.agentSaid && !d.skipped.agentSaid) return { to: 'ask-agentSaid' };
   if (s.familyContacted === undefined && !d.skipped.familyContacted) return { to: 'ask-familyContacted' };
+  if (s.familyContacted === true && !s.familyEvidence && !d.askedFamilyWho) return { to: 'familyWho' };
   return { to: 'readBack' };
 }
 
-/** A non-answer: ask once more, then skip the field. */
-function nonAnswer(d: ComplaintData, key: RequiredSlot | 'period', id: string): Step {
+/**
+ * A non-answer: ask once more. After LLM_AFTER_TRIES rule-based tries, and only then, the optional LLM reads
+ * her answer; whatever it returns is used only for this field. Still nothing: skip the field.
+ */
+function skipOrReask(d: ComplaintData, key: RequiredSlot | 'period', id: string): Step {
   d.tries[key] = (d.tries[key] ?? 0) + 1;
-  if (d.tries[key]! >= 2) {
+  if (d.tries[key]! >= LLM_AFTER_TRIES) {
+    d.skipped[key] = true;
+    return nextStep(d);
+  }
+  return reask(id, NOT_UNDERSTOOD);
+}
+
+async function nonAnswer(d: ComplaintData, key: RequiredSlot, id: string, fx?: Effects, text = ''): Promise<Step> {
+  d.tries[key] = (d.tries[key] ?? 0) + 1;
+  if (d.tries[key]! >= LLM_AFTER_TRIES) {
+    if (fx?.llmExtract && text) {
+      try {
+        const got = await fx.llmExtract(text);
+        if (applyAnswer(d, key, got)) return nextStep(d);
+      } catch {
+        /* rules stand */
+      }
+    }
     d.skipped[key] = true;
     return nextStep(d);
   }
@@ -113,7 +144,8 @@ function nonAnswer(d: ComplaintData, key: RequiredSlot | 'period', id: string): 
 
 const NOT_A_NAME = new Set(
   ['नहीं', 'नही', 'ना', 'न', 'nahi', 'nahin', 'nai', 'no', 'not', 'गलत', 'ग़लत', 'galat', 'wrong', 'सही', 'sahi', 'है', 'hai', 'जी',
-    'ji', 'नाम', 'naam', 'name', 'कंपनी', 'company', 'वो', 'यह', 'ये', 'था', 'थी', 'तो', 'बल्कि', 'balki'].map(normalizeHi),
+    'ji', 'नाम', 'naam', 'name', 'कंपनी', 'company', 'वो', 'यह', 'ये', 'था', 'थी', 'तो', 'बल्कि', 'balki', 'हम्म', 'हम', 'hmm', 'hm',
+    'उम्म', 'umm', 'अच्छा', 'accha', 'जो', 'jo', 'ना', 'पता', 'pata', 'याद', 'yaad'].map(normalizeHi),
 );
 
 /** Lender name in a reply such as "नहीं, उजाला फाइनेंस" or "उजाला"; undefined if it holds no name. */
@@ -219,7 +251,7 @@ function slotState(slot: RequiredSlot): StateDef<ComplaintData> {
   return {
     say: (d) => (slot === 'datetime' ? datetimeQuestion(d.slots.datetime) : QUESTIONS[slot]),
     expect: 'slot',
-    onInput: (d, input, fx) => {
+    onInput: async (d, input, fx) => {
       const n = now(fx);
       // "याद नहीं" for the day or time: accept it and move on, never loop.
       if (slot === 'datetime' && input.alts.some((a) => saysDontKnow(a.transcript)) && !parseAnyDate(input.alts, n)) {
@@ -232,7 +264,7 @@ function slotState(slot: RequiredSlot): StateDef<ComplaintData> {
           : bestOf(input.alts, (t) => answerForSlot(slot, t, { now: n }));
       const progressed = applyAnswer(d, slot, ans);
       fillMissing(d, bestOf(input.alts, (t) => extractSlots(t, { now: n })));
-      if (!progressed) return nonAnswer(d, slot, id);
+      if (!progressed) return nonAnswer(d, slot, id, fx, input.text);
       d.answers.push({ slot, text: input.text });
       logHer(d, fx, 'answer', input.text);
       return nextStep(d);
@@ -312,17 +344,6 @@ async function describeLoan(d: ComplaintData, input: Input, fx: Effects): Promis
   d.desc = input.text;
   logHer(d, fx, 'statement', input.text);
   d.slots = bestOf(input.alts, (t) => extractSlots(t, { now: n }));
-  if (fx.llmExtract) {
-    const next = nextStep(d);
-    const missing = !('to' in next) || next.to !== 'readBack';
-    if (missing) {
-      try {
-        fillMissing(d, await fx.llmExtract(input.text));
-      } catch {
-        /* rule-based result stands */
-      }
-    }
-  }
   return nextStep(d);
 }
 
@@ -342,6 +363,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     pending: '',
     vagueTries: 0,
     log: [],
+    askedFamilyWho: false,
   }),
   states: {
     greeting: {
@@ -396,6 +418,28 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       onNo: null,
     },
 
+    familyWho: {
+      say: () => FAMILY_WHO,
+      expect: 'slot',
+      onInput: (d, input, fx) => {
+        d.askedFamilyWho = true;
+        const s = d.slots;
+        const t = input.text.trim();
+        const fam = bestOf(input.alts, (x) => {
+          const f = findFamily(x);
+          return f ? { familyEvidence: f.evidence, contacted: f.contacted } : {};
+        });
+        if (answerForSlot('familyContacted', t, { now: now(fx) }).familyContacted === false) s.familyContacted = false;
+        else if (fam.familyEvidence) s.familyEvidence = fam.familyEvidence;
+        else if (hasSubstance(t) && !saysDontKnow(t)) s.familyEvidence = t; // her own words, as said
+        logHer(d, fx, 'answer', t);
+        return nextStep(d);
+      },
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
+    },
+
     'ask-lender': slotState('lender'),
     'ask-datetime': slotState('datetime'),
     'ask-agentSaid': slotState('agentSaid'),
@@ -414,7 +458,7 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
         }
         return nextStep(d);
       },
-      onUnclear: (d, input) => (input ? nonAnswer(d, 'period', 'askPeriod') : 'retry'),
+      onUnclear: (d, input) => (input ? skipOrReask(d, 'period', 'askPeriod') : 'retry'),
       onSilence: 'repeat',
       onNo: null,
     },

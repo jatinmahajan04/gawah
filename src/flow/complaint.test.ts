@@ -19,7 +19,7 @@ import { TEST_NOW, alts, asFirstTimeUser, error, low, play, settle, silence } fr
 const EXAMPLE = 'कल रात 10 बजे एजेंट ने फ़ोन करके कहा कि घर आकर सबके सामने बेइज़्ज़ती करेंगे, और मेरे भाई को भी फ़ोन किया।';
 const AMBIGUOUS = 'सवेरा फाइनेंस के एजेंट ने परसों 10 बजे फ़ोन करके धमकी दी';
 const READBACK =
-  'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने धमकी दी और आपके भाई को फ़ोन किया। यह RBI के तीन नियमों के ख़िलाफ़ है। भेज दूँ?';
+  'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने कहा, "घर आकर सबके सामने बेइज़्ज़ती करेंगे"। घर-परिवार के बारे में आपने बताया, "मेरे भाई को भी फ़ोन किया"। यह RBI के तीन नियमों के ख़िलाफ़ है: शाम 6 बजे के बाद फ़ोन, धमकी या बेइज़्ज़ती और घरवालों या पड़ोसियों से संपर्क। भेज दूँ?';
 
 beforeEach(() => clearStore());
 
@@ -94,10 +94,11 @@ describe('complaint flow: time', () => {
 
   it('a time without a day asks the day; "याद नहीं" is accepted and said plainly in the read-back', async () => {
     const { io, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने रात 9 बजे फ़ोन करके धमकी दी']);
-    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
-    await say('हाँ');
+    // What and when come before the company.
     expect(io.lines.at(-1)).toBe('किस दिन की बात है?');
     await say('याद नहीं');
+    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
+    await say('हाँ');
     expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
     await say('किसी से नहीं');
     expect(io.lines.at(-1)).toContain('रात 9 बजे, दिन पता नहीं');
@@ -113,10 +114,10 @@ describe('complaint flow: time', () => {
 
   it('a day without an hour asks the time question', async () => {
     const { io, say } = await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने कल धमकी दी']);
-    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
-    await say('हाँ');
     expect(io.lines.at(-1)).toBe('फ़ोन कितने बजे आया था?');
     await say('सुबह 7 बजे');
+    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
+    await say('हाँ');
     expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
     await say('किसी से नहीं');
     expect(io.lines.at(-1)).toContain('28 नवंबर सुबह 7 बजे');
@@ -357,13 +358,22 @@ describe('complaint flow: alternatives, errors, cancel', () => {
     expect(runner.getSnapshot().state).toBe('greeting');
   });
 
-  it('LLM extraction fills only what the rules missed', async () => {
+  it('the LLM is not used while the rules understand her, only after two failed tries on a field', async () => {
     const { FakeIO } = await import('./testkit');
-    const io = new FakeIO([EXAMPLE]);
-    io.llmExtract = async () => ({ lender: 'सवेरा फाइनेंस', agentSaid: 'should not override' });
-    const { runner } = await play(complaintFlow, {}, [], io);
+    let calls = 0;
+    const io = new FakeIO(['कल रात 10 बजे सवेरा फाइनेंस वाले का फ़ोन आया']);
+    io.llmExtract = async () => {
+      calls++;
+      return { agentSaid: 'पैसे नहीं दिए तो देख लेंगे', lender: 'should not be used' };
+    };
+    const { say } = await play(complaintFlow, {}, [], io);
+    expect(io.lines.at(-1)).toBe(QUESTIONS.agentSaid);
+    expect(calls).toBe(0);
+    await say('एजेंट ने');
+    expect(calls).toBe(0);
+    await say('हाँ जी');
+    expect(calls).toBe(1);
     expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
-    expect(runner.getSnapshot().state).toBe('confirmLender');
   });
 
   it('LLM failure falls back to the rule parser', async () => {
@@ -472,5 +482,41 @@ describe('complaint flow: evidence seal', () => {
     expect(c.seal).toMatchObject({ algo: 'SHA-256', items: 4, head: c.chain!.at(-1)!.hash });
     expect(await verifyChain(c.chain!)).toEqual({ ok: true });
     expect(c.letterEn).toContain(`head ${c.seal!.head}`);
+  });
+});
+
+describe('complaint flow: substance first, her exact words', () => {
+  beforeEach(() => clearStore());
+
+  it('"एजेंट ने" alone is not a complaint: it asks what the agent said before anything else', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['एजेंट ने']);
+    expect(io.lines.at(-1)).toBe(QUESTIONS.agentSaid);
+    await say('एजेंट ने');
+    expect(io.lines.at(-1)).toContain(QUESTIONS.agentSaid);
+    await say('बोला आकर मारूंगा');
+    expect(io.lines.at(-1)).toBe(QUESTIONS.datetime);
+  });
+
+  it('a bare "हाँ" to the family question gets "किससे बात की?", and the read-back uses her answer', async () => {
+    const { FAMILY_WHO } = await import('./complaint');
+    const { io, say } = await play(complaintFlow, {}, ['कल रात 10 बजे सवेरा फाइनेंस के एजेंट ने धमकी दी']);
+    await say('हाँ');
+    expect(io.lines.at(-1)).toBe(QUESTIONS.familyContacted);
+    await say('हाँ');
+    expect(io.lines.at(-1)).toBe(FAMILY_WHO);
+    await say('मेरे पड़ोसी से बात की');
+    expect(io.lines.at(-1)).toContain('"मेरे पड़ोसी से बात की"');
+    expect(io.lines.at(-1)).not.toContain('घरवालों को फ़ोन किया');
+  });
+
+  it('changing what the agent said is read back in her new words', async () => {
+    const { io, say } = await play(complaintFlow, {}, ['कल रात 10 बजे सवेरा फाइनेंस के एजेंट ने कहा कि पैसे दो']);
+    await say('हाँ');
+    await say('किसी से नहीं');
+    await say('नहीं');
+    await say('एजेंट की बात');
+    await say('एजेंट ने कहा आकर मारूंगा');
+    expect(io.lines.at(-1)).toContain('"आकर मारूंगा"');
+    expect(io.lines.at(-1)).toContain('धमकी या बेइज़्ज़ती');
   });
 });

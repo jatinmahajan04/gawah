@@ -263,6 +263,7 @@ export const callFlow: FlowDef<CallData, CallOpts> = {
           lender: DEMO_LENDER,
           datetime: d.dt,
           agentSaid: lenderText,
+          agentSaidQuoted: true,
           familyContacted: r3?.status === 'fail',
         };
         if (r3?.status === 'fail' && r3.evidence) slots.familyEvidence = r3.evidence;

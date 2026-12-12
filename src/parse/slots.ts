@@ -42,7 +42,7 @@ export const THREAT_PHRASES: Phrase[] = toPhrases(
     'उठा लेंगे|उठा ले जाएंगे|उठा ले जायेंगे|उठवा लेंगे|utha lenge|utha le jayenge|uthwa lenge',
     'पुलिस|police|जेल|jail',
     'गाली|गालियां|गालियाँ|गाली गलौज|gaali|gaaliyan|galiyan|gali di|gali de|gali diya|abuse|abused|abusive',
-    'मारेंगे|मार देंगे|मार डालेंगे|मारूंगा|मार दूंगा|पीटेंगे|marenge|maarenge|maar denge|mar denge|maar dalenge',
+    'मारेंगे|मार देंगे|मार डालेंगे|मारूंगा|मार दूंगा|मार डालूंगा|मारेगा|मारेगी|पीटेंगे|पीटूंगा|पिटाई|जान से मार|हाथ पैर तोड़|हड्डी तोड़|हाथ उठा|marenge|maarenge|maar denge|mar denge|maar dalenge|marunga|maarunga|maar dunga|pitai|peetenge|kill|beat|hit you',
     'घर आएंगे|घर आयेंगे|घर आ जाएंगे|घर आ जायेंगे|घर आकर|घर पर आकर|घर पे आकर|घर आके|घर आ के|ghar aayenge|ghar aaenge|ghar ayenge|ghar aa jayenge|ghar aakar|ghar akar|ghar aake|ghar pe aake|ghar par aakar',
     'देख लेंगे|देख लूंगा|dekh lenge|dekh lunga|बर्बाद|barbad|तोड़ देंगे|tod denge|चोर|chor',
   ].join('|'),
@@ -251,16 +251,37 @@ const SAID_END_RE =
 const TRIM_RE = /^[\s"'“”‘’:,\-–—]+|[\s"'“”‘’:,.।\-–—]+$/g;
 
 /** What the agent said: text after "कहा कि" etc., else the clause with a threat word. */
-export function findAgentSaid(text: string): string | undefined {
+// Words that carry no fact on their own ("एजेंट ने", "फ़ोन किया था").
+const FILLER_WORDS = new Set(
+  ('एजेंट|agent|ने|ne|कहा|kaha|बोला|बोले|बोली|bola|bole|कि|ki|की|का|के|ka|ke|मुझे|मुझको|mujhe|हमें|hame|हमको|' +
+    'फोन|फ़ोन|phone|call|कॉल|किया|kiya|करके|karke|कर|kar|था|थी|थे|tha|thi|है|हैं|hai|आया|आई|aaya|aayi|वो|vo|wo|उसने|' +
+    'usne|उन्होंने|unhone|से|se|को|ko|तो|to|और|aur|भी|bhi|बहुत|bahut|जी|ji|हाँ|हां|haan|बस|bas|कुछ|kuch|एक|ek|बात|baat|' +
+    'मैं|main|मेरे|mere|मेरी|meri|लोन|loan|कंपनी|company|वाले|wale|वाला|wala').split('|').map(normalizeHi),
+);
+
+/** Does this answer say anything (a threat, a family contact, or at least two real words)? */
+export function hasSubstance(text: string): boolean {
+  const s = String(text ?? '');
+  if (findThreat(s) || findFamily(s)?.contacted) return true;
+  return tokenize(s).filter((t) => !FILLER_WORDS.has(t.norm) && !/^\d+$/.test(t.norm)).length >= 2;
+}
+
+/** The agent's words after "कहा कि" (quoted), else the clause with a threat in her account. */
+export function findAgentWords(text: string): { text: string; quoted: boolean } | undefined {
   const s = String(text ?? '');
   const m = SAID_RE.exec(s);
   if (m) {
     const rest = s.slice(m.index + m[0].length);
     const end = SAID_END_RE.exec(rest);
     const quote = (end ? rest.slice(0, end.index) : rest).replace(TRIM_RE, '').slice(0, 300);
-    if (quote) return quote;
+    if (quote && hasSubstance(quote)) return { text: quote, quoted: true };
   }
-  return findThreat(s) ?? undefined;
+  const t = findThreat(s);
+  return t ? { text: t, quoted: false } : undefined;
+}
+
+export function findAgentSaid(text: string): string | undefined {
+  return findAgentWords(text)?.text;
 }
 
 // ---------- call count ----------
@@ -303,8 +324,11 @@ export function extractSlots(text: string, opts: { now: Date }): Slots {
   if (lender) out.lender = lender;
   const dt = parseDateTime(s, { now: opts.now, mode: 'past' });
   if (dt) out.datetime = dt;
-  const said = findAgentSaid(s);
-  if (said) out.agentSaid = said;
+  const said = findAgentWords(s);
+  if (said) {
+    out.agentSaid = said.text;
+    out.agentSaidQuoted = said.quoted;
+  }
   const fam = findFamily(s, { strict: true });
   if (fam) {
     out.familyContacted = fam.contacted;
@@ -344,14 +368,18 @@ export function answerForSlot(slot: RequiredSlot, text: string, opts: { now: Dat
     case 'agentSaid': {
       const quote = SAID_RE.test(s) ? findAgentSaid(s) : undefined;
       const said = quote ?? s.replace(TRIM_RE, '');
-      return said ? { agentSaid: said } : {};
+      // A non-answer ("एजेंट ने", "पता नहीं") is not what the agent said; ask again.
+      if (!said || !hasSubstance(said) || saysDontKnow(said)) return {};
+      // Her answer to "एजेंट ने क्या कहा?" is the agent's words.
+      return { agentSaid: said, agentSaidQuoted: true };
     }
     case 'familyContacted': {
       if (findInClauses(s, NOBODY)) return { familyContacted: false };
       const fam = findFamily(s);
       if (fam) return { familyContacted: fam.contacted, familyEvidence: fam.evidence };
       const yn = parseYesNo(s);
-      if (yn === 'yes') return { familyContacted: true, familyEvidence: s };
+      // A bare "हाँ" says someone was contacted, not who: the flow asks "किससे बात की?" next.
+      if (yn === 'yes') return { familyContacted: true };
       if (yn === 'no') return { familyContacted: false };
       return {};
     }
@@ -359,7 +387,6 @@ export function answerForSlot(slot: RequiredSlot, text: string, opts: { now: Dat
   return {};
 }
 
-/** Required slots still missing, in asking order. datetime needs at least an hour. */
 /** The day and the hour are both needed; either one missing means the field is still open. */
 export function datetimeOpen(dt?: ParsedDateTime): boolean {
   return !dt || dt.hour === undefined || dt.date === undefined;

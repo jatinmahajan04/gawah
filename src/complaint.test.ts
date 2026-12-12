@@ -17,7 +17,7 @@ describe('readBackText', () => {
   it('the demo read-back', () => {
     const { slots, rules } = demo();
     expect(readBackText(slots, rules)).toBe(
-      'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने धमकी दी और आपके भाई को फ़ोन किया। यह RBI के तीन नियमों के ख़िलाफ़ है। भेज दूँ?',
+      'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने कहा, "घर आकर सबके सामने बेइज़्ज़ती करेंगे"। घर-परिवार के बारे में आपने बताया, "मेरे भाई को भी फ़ोन किया"। यह RBI के तीन नियमों के ख़िलाफ़ है: शाम 6 बजे के बाद फ़ोन, धमकी या बेइज़्ज़ती और घरवालों या पड़ोसियों से संपर्क। भेज दूँ?',
     );
   });
 
@@ -25,24 +25,26 @@ describe('readBackText', () => {
     const slots: Slots = { lender: 'सवेरा फाइनेंस', datetime: { date: '2026-11-28', hour: 21, minute: 15, ampmKnown: true, text: '' } };
     const rules = checkRules({ ...slots, transcript: 'आपकी EMI बाकी है' });
     expect(readBackText(slots, rules)).toBe(
-      'आपकी शिकायत: 28 नवंबर रात 9:15 बजे, सवेरा फाइनेंस के एजेंट ने देर से फ़ोन किया। यह RBI के एक नियम के ख़िलाफ़ है। भेज दूँ?',
+      'आपकी शिकायत: 28 नवंबर रात 9:15 बजे, सवेरा फाइनेंस के एजेंट ने फ़ोन किया। यह RBI के एक नियम के ख़िलाफ़ है: शाम 6 बजे के बाद फ़ोन। भेज दूँ?',
     );
   });
 
   it('family relation defaults to घरवालों', () => {
     const slots: Slots = { lender: 'सवेरा फाइनेंस', familyContacted: true };
     const rules = checkRules({ ...slots, transcript: '' });
-    expect(readBackText(slots, rules)).toContain('आपके घरवालों को फ़ोन किया');
+    expect(readBackText(slots, rules)).toContain('आपने बताया कि घर या पड़ोस में किसी से बात की गई');
   });
 
   it('call C: telling the brother is a threat to tell, not a call', () => {
     const slots: Slots = {
       lender: 'सवेरा फाइनेंस',
       datetime: { date: '2026-11-29', hour: 14, minute: 0, ampmKnown: true, text: '' },
+      agentSaid: 'आपके भाई को बता देंगे कि आपने लोन नहीं चुकाया।',
+      agentSaidQuoted: true,
     };
     const rules = checkRules({ ...slots, transcript: 'आपके भाई को बता देंगे कि आपने लोन नहीं चुकाया।' });
     expect(readBackText(slots, rules)).toBe(
-      'आपकी शिकायत: 29 नवंबर दोपहर 2 बजे, सवेरा फाइनेंस के एजेंट ने आपके भाई को बताने की धमकी दी। यह RBI के एक नियम के ख़िलाफ़ है। भेज दूँ?',
+      'आपकी शिकायत: 29 नवंबर दोपहर 2 बजे, सवेरा फाइनेंस के एजेंट ने कहा, "आपके भाई को बता देंगे कि आपने लोन नहीं चुकाया"। यह RBI के एक नियम के ख़िलाफ़ है: घरवालों या पड़ोसियों से संपर्क। भेज दूँ?',
     );
   });
 
@@ -50,7 +52,7 @@ describe('readBackText', () => {
     const t = 'उसने गाली दी और पड़ोसी को बता दिया';
     const slots = { ...extractSlots(t, { now }), lender: 'सवेरा फाइनेंस' };
     const text = readBackText(slots, checkRules({ ...slots, transcript: t }));
-    expect(text).toContain('धमकी दी और आपके पड़ोसी को फ़ोन किया');
+    expect(text).toContain('आपने बताया, "उसने गाली दी"। घर-परिवार के बारे में आपने बताया, "पड़ोसी को बता दिया"। यह RBI के दो नियमों के ख़िलाफ़ है: धमकी या बेइज़्ज़ती और घरवालों या पड़ोसियों से संपर्क');
     expect(text).toContain('दो नियमों के ख़िलाफ़');
   });
 

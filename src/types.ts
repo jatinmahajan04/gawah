@@ -47,6 +47,8 @@ export type Slots = {
   datetime?: ParsedDateTime;
   /** What the agent said (quote / paraphrase from her words). */
   agentSaid?: string;
+  /** true: agentSaid is the agent's own words (after "कहा", or her answer to "एजेंट ने क्या कहा?"); false: her account. */
+  agentSaidQuoted?: boolean;
   /** Whether family / friends / neighbours were contacted or threatened to be told. */
   familyContacted?: boolean;
   /** The words that showed family contact (e.g. "मेरे भाई को भी फ़ोन किया"). */

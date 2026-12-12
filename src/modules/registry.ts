@@ -30,7 +30,8 @@ const LOAN: ModuleDef = {
   triggers: [
     'लोन', 'loan', 'ईएमआई', 'emi', 'किस्त', 'क़िस्त', 'kist', 'qist', 'कर्ज', 'कर्ज़', 'karz', 'karza', 'उधार', 'udhar',
     'एजेंट', 'agent', 'वसूली', 'vasooli', 'recovery', 'रिकवरी', 'फाइनेंस', 'फ़ाइनेंस', 'finance', 'माइक्रोफाइनेंस',
-    'microfinance', 'समूह लोन', 'ग्रुप लोन', 'group loan', 'कंपनी वाले', 'बैंक वाले',
+    'microfinance', 'समूह लोन', 'ग्रुप लोन', 'group loan', 'कंपनी वाले', 'बैंक वाले', 'पैसे वापस', 'पैसा वापस',
+    'रुपये वापस', 'पैसे लौटा', 'बकाया', 'paise wapas', 'paisa wapas', 'return money', 'return the money',
   ],
   fields: [
     { id: 'lender', ask: QUESTIONS.lender, parser: 'text' },

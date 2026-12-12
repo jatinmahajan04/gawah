@@ -143,7 +143,7 @@ describe('slots, rules and read-back', () => {
     const s = extractSlots(t, { now });
     const rules = checkRules({ ...s, transcript: t });
     expect(readBackText(s, rules)).toBe(
-      'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने धमकी दी और आपके भाई को फ़ोन किया। यह RBI के तीन नियमों के ख़िलाफ़ है। भेज दूँ?',
+      'आपकी शिकायत: 28 नवंबर रात 10 बजे, सवेरा फाइनेंस के एजेंट ने कहा, "घर आकर बेइज्जती करेंगे"। घर-परिवार के बारे में आपने बताया, "मेरे भाई को भी फोन किया"। यह RBI के तीन नियमों के ख़िलाफ़ है: शाम 6 बजे के बाद फ़ोन, धमकी या बेइज़्ज़ती और घरवालों या पड़ोसियों से संपर्क। भेज दूँ?',
     );
   });
   it('microfinance: 18:00 passes, शाम सात बजे and सुबह 7:30 fail rule 1', () => {
@@ -177,7 +177,7 @@ describe('slots, rules and read-back', () => {
   it('read-back uses आपकी for feminine relations', () => {
     const t = 'सवेरा फाइनेंस वाले ने मेरी सास को फोन किया';
     const s = extractSlots(t, { now });
-    expect(readBackText(s, checkRules({ ...s, transcript: t }))).toContain('आपकी सास को फ़ोन किया');
+    expect(readBackText(s, checkRules({ ...s, transcript: t }))).toContain('"सवेरा फाइनेंस वाले ने मेरी सास को फोन किया"');
   });
   it('an ambiguous "10 बजे" leaves rule 1 unsure; with no day, the day is still asked', () => {
     const s = extractSlots('सवेरा फाइनेंस वाले ने 10 बजे फ़ोन किया', { now });

@@ -142,7 +142,10 @@ describe('answerForSlot', () => {
   });
 
   it('agentSaid: the whole answer', () => {
-    expect(answerForSlot('agentSaid', 'पैसे दो वरना देख लेंगे।', { now })).toEqual({ agentSaid: 'पैसे दो वरना देख लेंगे' });
+    expect(answerForSlot('agentSaid', 'पैसे दो वरना देख लेंगे।', { now })).toEqual({ agentSaid: 'पैसे दो वरना देख लेंगे', agentSaidQuoted: true });
+    // A non-answer is not what the agent said.
+    expect(answerForSlot('agentSaid', 'एजेंट ने', { now })).toEqual({});
+    expect(answerForSlot('agentSaid', 'पता नहीं', { now })).toEqual({});
   });
 
   it('familyContacted: yes/no, family word, किसी से नहीं', () => {

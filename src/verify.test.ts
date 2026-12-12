@@ -37,7 +37,8 @@ describe('verification', () => {
     const v = base(slotsOf(EXAMPLE, 'उजाला फाइनेंस'));
     expect(status(v, 'loan')).toBe('pending');
     expect(v.tier).toBe(2);
-    expect(filedLine(v)).toContain('रिकॉर्डिंग');
+    expect(filedLine(v)).toContain('आपका नाम बताए बिना');
+    expect(filedLine(v)).not.toContain('लेंडर से');
   });
 
   it('a vague day ("पिछले हफ्ते") is grade C, so tier 2', () => {
@@ -53,5 +54,18 @@ describe('verification', () => {
 
   it('every spoken line after filing says the lender was told nothing, unless held', () => {
     expect(filedLine(base(slotsOf(EXAMPLE)))).toContain('लेंडर को आपके बारे में कुछ नहीं बताया गया');
+  });
+});
+
+describe('lender stays blind in every message', () => {
+  it('no spoken line or letter asks the lender for anything about her complaint', async () => {
+    const { buildComplaint } = await import('./complaint');
+    for (const v of [base(slotsOf(EXAMPLE)), base(slotsOf(EXAMPLE, 'उजाला फाइनेंस')), base(slotsOf(EXAMPLE), { consent: false })]) {
+      expect(filedLine(v)).not.toMatch(/लेंडर से/);
+      const s = slotsOf(EXAMPLE);
+      const c = buildComplaint({ slots: s, rules: checkRules({ ...s, transcript: EXAMPLE }), now, seq: 1, source: 'spoken', status: 'भेजी गई (डेमो)', verification: v });
+      expect(c.letterEn).not.toMatch(/obtain the lender's recording/i);
+      expect(c.letterEn).toContain('without disclosing my identity');
+    }
   });
 });

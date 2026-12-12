@@ -39,7 +39,7 @@ export function verify(input: VerifyInput): Verification {
 
   checks.push(
     consent
-      ? check('identity', 'pass', 'मोबाइल नंबर की जाँच (डेमो)', 'Mobile number check (demo)')
+      ? check('identity', 'pass', 'इसी फ़ोन के नंबर से पहचान (डेमो)', 'Identity from the number of the phone used (demo)')
       : check('identity', 'fail', 'जाँच की अनुमति नहीं मिली', 'No consent to verify'),
   );
 
@@ -70,7 +70,7 @@ export function verify(input: VerifyInput): Verification {
   checks.push(
     same > 0
       ? check('corroboration', 'pass', `${lender} के बारे में ${same} और शिकायतें`, `${same} other complaint(s) about ${lender}`)
-      : check('corroboration', 'pending', 'लेंडर की अपनी कॉल रिकॉर्डिंग से मिलान होगा', "To be matched with the lender's own call recording"),
+      : check('corroboration', 'pending', 'RBI की अपनी जाँच में एजेंट की उस समय की कॉल-रिकॉर्डिंग से मिलान होगा', "To be matched in the regulator's audit of the agent's recorded calls at that time"),
   );
 
   const ok = (id: Check['id']) => checks.find((c) => c.id === id)?.status;
@@ -94,13 +94,13 @@ export function filedLine(v: Verification): string {
   if (v.tier === 1)
     return 'शिकायत सीधे RBI लोकपाल को भेज दी गई, तेज़ प्रक्रिया में। लेंडर को आपके बारे में कुछ नहीं बताया गया। सवाल हो तो RBI हेल्पलाइन 14448 पर बात करें।';
   if (v.tier === 2)
-    return 'शिकायत सीधे RBI लोकपाल को भेज दी गई। वे लेंडर से कॉल की रिकॉर्डिंग मंगाकर जाँच करेंगे। लेंडर को आपके बारे में कुछ नहीं बताया गया।';
+    return 'शिकायत सीधे RBI लोकपाल को भेज दी गई। RBI अपनी जाँच करेगा, आपका नाम बताए बिना। लेंडर को आपके बारे में कुछ नहीं बताया गया।';
   return 'जाँच पूरी नहीं हुई, इसलिए शिकायत अभी रोकी गई है और सहेज ली गई है। अगली कॉल गवाह से रिकॉर्ड करवाएँ, तो सबूत पक्का होगा।';
 }
 
 export const TIER_HI: Record<Tier, string> = { 1: 'स्तर 1: जाँची गई, सबूत के साथ', 2: 'स्तर 2: जाँची गई, उनका बयान', 3: 'स्तर 3: जाँच बाकी, रोकी गई' };
 export const TIER_EN: Record<Tier, string> = {
   1: 'Tier 1: verified with evidence (fast lane)',
-  2: "Tier 2: verified, her word (lender's recording to be requested)",
+  2: 'Tier 2: verified, her word (regulator to audit the call records)',
   3: 'Tier 3: verification incomplete, held (not sent)',
 };
