@@ -112,6 +112,8 @@ export type Snapshot = {
   caption: { who: 'gawah' | 'lender'; text: string } | null;
   log: LogLine[];
   showYesNo: boolean;
+  /** After repeated failed tries on a spoken answer: a box to type it (for a family member or helper). */
+  showText: boolean;
   /** Short Hindi message after a recognition error, null otherwise. */
   error: string | null;
   letter: Complaint | null;

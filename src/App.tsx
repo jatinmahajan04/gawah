@@ -7,7 +7,7 @@ import { witnessFlow } from './flow/witness';
 import type { Screen } from './flow/types';
 import { clearStore } from './store';
 import { clearDebugQueue, installDebugHooks } from './speech';
-import { Caption, Conversation, MicButton, YesNoButtons } from './components/Parts';
+import { Caption, Conversation, MicButton, TextFallback, YesNoButtons } from './components/Parts';
 import {
   CallPicker,
   CallScreen,
@@ -160,6 +160,7 @@ export default function App() {
         {screen !== 'settings' && (
           <div className={`dock${snap.showYesNo ? ' dock--yesno' : ''}`}>
             {snap.showYesNo && <YesNoButtons onYes={() => runner.inject('हाँ')} onNo={() => runner.inject('नहीं')} />}
+            {snap.showText && !snap.showYesNo && <TextFallback onSend={(t) => runner.inject(t)} />}
             <MicButton
               snap={snap}
               onTap={onMic}

@@ -82,3 +82,19 @@ test('typing in the debug box and pressing send answers the current question', a
   await waitListening(page, 'confirmLender');
   await expect(page.getByTestId('user-line').last()).toContainText('धमकी दी');
 });
+
+test('after three failed tries a typing box appears, and typed text goes through the same pipeline', async ({ page }) => {
+  const { openDebug, say, expectLastGawah } = await import('./helpers');
+  await openDebug(page);
+  await say(page, 'greeting', 'कल रात 10 बजे सवेरा फाइनेंस वाले का फ़ोन आया');
+  await expect(page.getByTestId('fallback-text')).toHaveCount(0);
+  await say(page, 'ask-agentSaid', 'एजेंट ने');
+  await say(page, 'ask-agentSaid', 'हाँ जी');
+  await expect(page.getByTestId('fallback-text')).toHaveCount(0);
+  await say(page, 'ask-agentSaid', 'वो');
+  await expect(page.getByTestId('fallback-text')).toBeVisible();
+  await page.getByTestId('fallback-text').fill('एजेंट ने कहा घर आकर मारेंगे');
+  await page.getByTestId('fallback-send').click();
+  await expectLastGawah(page, 'सवेरा फाइनेंस, सही?');
+  await expect(page.getByTestId('fallback-text')).toHaveCount(0);
+});

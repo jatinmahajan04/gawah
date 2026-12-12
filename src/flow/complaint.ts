@@ -67,6 +67,8 @@ export type ComplaintData = {
 export const FAMILY_WHO = 'किससे बात की? घर में किसी से, पड़ोसी से, या किसी और से?';
 /** Rule-based tries on a field before the optional LLM is asked to read her answer. */
 export const LLM_AFTER_TRIES = 2;
+/** What the agent did is the complaint itself: keep asking (the typing box appears at the 3rd try) before giving up. */
+const SKIP_AFTER: Partial<Record<RequiredSlot, number>> = { agentSaid: 5 };
 
 const logHer = (d: ComplaintData, fx: Effects, kind: EvidenceDraft['kind'], text: string) => {
   if (!text) return;
@@ -126,16 +128,16 @@ function skipOrReask(d: ComplaintData, key: RequiredSlot | 'period', id: string)
 }
 
 async function nonAnswer(d: ComplaintData, key: RequiredSlot, id: string, fx?: Effects, text = ''): Promise<Step> {
-  d.tries[key] = (d.tries[key] ?? 0) + 1;
-  if (d.tries[key]! >= LLM_AFTER_TRIES) {
-    if (fx?.llmExtract && text) {
-      try {
-        const got = await fx.llmExtract(text);
-        if (applyAnswer(d, key, got)) return nextStep(d);
-      } catch {
-        /* rules stand */
-      }
+  const tries = (d.tries[key] = (d.tries[key] ?? 0) + 1);
+  if (tries >= LLM_AFTER_TRIES && fx?.llmExtract && text) {
+    try {
+      const got = await fx.llmExtract(text);
+      if (applyAnswer(d, key, got)) return nextStep(d);
+    } catch {
+      /* rules stand */
     }
+  }
+  if (tries >= (SKIP_AFTER[key] ?? LLM_AFTER_TRIES)) {
     d.skipped[key] = true;
     return nextStep(d);
   }

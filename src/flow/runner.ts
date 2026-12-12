@@ -26,6 +26,8 @@ export const ERROR_LINE = 'कुछ गड़बड़ हो गई। मा�
 export const MIN_CONFIDENCE = 0.5;
 /** After this many unclear / non-answers on a yes/no question, big हाँ / नहीं buttons appear. */
 export const YESNO_BUTTONS_AFTER = 2;
+/** Failed tries (unclear speech or a non-answer) on a spoken answer before the typing box appears. */
+export const TEXT_INPUT_AFTER = 3;
 const MAX_LOG = 300;
 
 /** Short Hindi message for a recognition error. */
@@ -92,6 +94,7 @@ const initialSnapshot = (): Snapshot => ({
   caption: null,
   log: [],
   showYesNo: false,
+  showText: false,
   error: null,
   letter: null,
   call: null,
@@ -110,6 +113,8 @@ export class Runner {
   /** Stop handle of a live witness recording, if one is running. */
   private witnessStop: (() => void) | null = null;
   private unclearCount = 0;
+  /** Times the current state was asked again (a non-answer), for the typing fallback. */
+  private retries = 0;
   private silenceCount = 0;
   private readonly io: FlowIO;
 
@@ -174,6 +179,7 @@ export class Runner {
       state: flow.initial,
       idle: false,
       showYesNo: false,
+      showText: false,
       error: this.io.recognitionSupported ? null : this.snap.error,
       call: flow.name === 'call' ? this.snap.call : null,
     });
@@ -185,7 +191,7 @@ export class Runner {
       for (;;) {
         if (!alive()) return;
         if ('end' in step) {
-          this.set({ flow: null, state: 'done', idle: false, showYesNo: false, listening: false });
+          this.set({ flow: null, state: 'done', idle: false, showYesNo: false, showText: false, listening: false });
           return;
         }
         const id: string = step.to;
@@ -194,9 +200,12 @@ export class Runner {
         if (id !== current) {
           this.unclearCount = 0;
           this.silenceCount = 0;
+          this.retries = 0;
           current = id;
+        } else if (def.expect !== 'none') {
+          this.retries++;
         }
-        this.set({ state: id, idle: false, showYesNo: this.yesNoVisible(def) });
+        this.set({ state: id, idle: false, showYesNo: this.yesNoVisible(def), showText: this.textVisible(def) });
 
         const line = def.say(d);
         const text = [step.prefix, line].filter(Boolean).join(' ');
@@ -214,7 +223,7 @@ export class Runner {
     } catch (e) {
       console.error('[gawah] flow crashed', e);
       if (!alive()) return;
-      this.set({ flow: null, state: 'done', idle: false, showYesNo: false, listening: false });
+      this.set({ flow: null, state: 'done', idle: false, showYesNo: false, showText: false, listening: false });
       await this.say(ERROR_LINE);
     }
   }
@@ -237,7 +246,7 @@ export class Runner {
     this.idleResolve = null;
     this.pending = null;
     this.io.cancelSpeech();
-    this.set({ flow: null, speaking: false, listening: false, idle: false, showYesNo: false });
+    this.set({ flow: null, speaking: false, listening: false, idle: false, showYesNo: false, showText: false });
   }
 
   /** Switch screen (tabs). Aborts the running flow. */
@@ -305,6 +314,10 @@ export class Runner {
 
   private canListen(): boolean {
     return this.io.recognitionSupported && !this.micBroken;
+  }
+
+  private textVisible<D>(def: StateDef<D>): boolean {
+    return (def.expect === 'free' || def.expect === 'slot') && this.unclearCount + this.retries >= TEXT_INPUT_AFTER;
   }
 
   private yesNoVisible<D>(def: StateDef<D>): boolean {
@@ -445,6 +458,7 @@ export class Runner {
   private async unclear<D>(def: StateDef<D>, d: D, fx: Effects, input: Input | null): Promise<Step | 'again'> {
     this.unclearCount++;
     if (def.expect === 'yesno' && this.unclearCount >= YESNO_BUTTONS_AFTER) this.set({ showYesNo: true });
+    if (this.textVisible(def)) this.set({ showText: true });
     const res = def.onUnclear(d, input, fx);
     if (res !== 'retry') return res;
     await this.say(UNCLEAR_LINE);

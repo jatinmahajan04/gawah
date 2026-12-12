@@ -1,5 +1,5 @@
 // Small shared UI pieces: conversation log, caption, mic, yes/no buttons, rule list.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RuleResult } from '../types';
 import type { LogLine, Snapshot } from '../flow/types';
 import { CheckIcon, CrossIcon, GawahMark, MicIcon, PhoneIcon, SpeakerIcon, UnsureIcon } from './Icons';
@@ -80,6 +80,40 @@ export function MicButton({
         {text}
       </span>
     </div>
+  );
+}
+
+/** After repeated failed tries: type the answer instead (for a family member or helper). Same pipeline as speech. */
+export function TextFallback({ onSend }: { onSend: (text: string) => void }) {
+  const [text, setText] = useState('');
+  return (
+    <form
+      className="typebox"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const t = text.trim();
+        if (!t) return;
+        onSend(t);
+        setText('');
+      }}
+    >
+      <label htmlFor="fallback-text" className="typebox__label">
+        आवाज़ समझ नहीं आ रही। कोई और लिखकर बता सकता है:
+      </label>
+      <div className="typebox__row">
+        <input
+          id="fallback-text"
+          className="field"
+          data-testid="fallback-text"
+          value={text}
+          autoComplete="off"
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button type="submit" className="big-btn" data-testid="fallback-send">
+          भेजें
+        </button>
+      </div>
+    </form>
   );
 }
 

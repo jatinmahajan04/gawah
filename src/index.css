@@ -1040,3 +1040,10 @@ button {
 .reg-seal { font: inherit; font-size: 14px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 2px solid var(--blue); background: #fff; color: var(--blue); cursor: pointer; }
 .reg-seal--ok { border-color: var(--green); color: var(--green); }
 .reg-seal--bad { border-color: var(--red); color: var(--red); }
+
+/* ---------- typing fallback ---------- */
+
+.typebox { width: 100%; display: grid; gap: 8px; }
+.typebox__label { font-size: 18px; color: var(--ink-2); }
+.typebox__row { display: flex; gap: 8px; }
+.typebox__row .field { flex: 1; min-width: 0; font-size: 20px; }
