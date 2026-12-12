@@ -1,4 +1,4 @@
-// The regulator view's tamper test, for demos: what a dishonest middleman or insider would try.
+// Attacks used by the receipt tests: what a dishonest middleman or insider would try.
 // Each returns a changed copy; nothing here goes through Gawah, so no receipt is issued.
 import type { Complaint } from './types';
 import { buildChain, sealOf } from './evidence';

@@ -91,7 +91,7 @@ A router decides what the complaint is about before any field is filled. Loan-re
 
 ### Regulator view
 
-Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, pressure alerts when a complaint is softened or withdrawn after filing (with the original and each change), and a "Verify seal" button that rechecks each case against the regulator's receipt and says what changed. A "Tamper test" panel lets anyone try three attacks (change her words; change them and recalculate the seal; change only the letter) and undo them. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
+Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, pressure alerts when a complaint is softened or withdrawn after filing (with the original and each change), and a "Verify seal" button that rechecks each case against the regulator's receipt and says what changed. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
 
 ### Recorded call (कॉल tab)
 

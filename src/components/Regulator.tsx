@@ -1,10 +1,8 @@
 // The regulator's screen (?view=regulator): what the RBI Ombudsman or a microfinance SRO receives from Gawah.
 // Reads the same saved data as the borrower's app and refreshes when a complaint is filed in another tab.
 import { useEffect, useState } from 'react';
-import { loadStore, overwriteComplaintForDemo } from '../store';
+import { loadStore } from '../store';
 import { checkSeal, receiptCode, receiptsFor, type SealCheck } from '../receipts';
-import { editLetter, editWord, rewriteAndReseal } from '../tamper';
-import type { Complaint } from '../types';
 import { regulatorStats, unsentItems, type Case } from '../regulator';
 import { RULE_TEXT } from '../rules';
 import type { RuleId } from '../types';
@@ -93,56 +91,6 @@ function SealButton({ k }: { k: Case }) {
         </div>
       )}
     </div>
-  );
-}
-
-/** Demo: try what a middleman or insider would do, then press Verify seal. Undo puts the original back. */
-function TamperTest({ cases }: { cases: Complaint[] }) {
-  const [backup, setBackup] = useState<Record<string, Complaint>>({});
-  if (!cases.length) return null;
-  const run = async (c: Complaint, f: (c: Complaint) => Complaint | Promise<Complaint>) => {
-    if (!backup[c.ref]) setBackup((b) => ({ ...b, [c.ref]: c }));
-    overwriteComplaintForDemo(await f(c));
-    window.dispatchEvent(new Event('storage')); // refresh this tab now, not in 2 s
-  };
-  return (
-    <section className="reg-tamper" data-testid="reg-tamper">
-      <h2>Tamper test (demo)</h2>
-      <p className="reg-muted">
-        Try what a middleman or an insider could do to a filed complaint, then press Verify seal in the table above.
-      </p>
-      {cases.map((c) => (
-        <div className="reg-tamper__row" key={c.ref}>
-          <b>{c.ref}</b>
-          <button type="button" data-testid="tamper-word" onClick={() => run(c, editWord)}>
-            Change her words
-          </button>
-          <button type="button" data-testid="tamper-reseal" onClick={() => run(c, rewriteAndReseal)}>
-            Change her words and recalculate the seal
-          </button>
-          <button type="button" data-testid="tamper-letter" onClick={() => run(c, editLetter)}>
-            Change only the letter
-          </button>
-          {backup[c.ref] && (
-            <button
-              type="button"
-              data-testid="tamper-undo"
-              onClick={() => {
-                overwriteComplaintForDemo(backup[c.ref]);
-                window.dispatchEvent(new Event('storage'));
-                setBackup((b) => {
-                  const rest = { ...b };
-                  delete rest[c.ref];
-                  return rest;
-                });
-              }}
-            >
-              Undo
-            </button>
-          )}
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -298,7 +246,6 @@ export default function Regulator() {
             </div>
           </>
         )}
-        <TamperTest cases={data.complaints.filter((c) => c.verification && c.chain?.length)} />
         <p className="reg-muted">Sample cases use placeholder lender names and are not real. Identity and credit-bureau checks are simulated in this prototype.</p>
       </section>
     </main>

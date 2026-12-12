@@ -1078,30 +1078,10 @@ button {
   margin: 2px 0;
 }
 
-/* ---------- regulator: receipts and tamper test ---------- */
+/* ---------- regulator: receipts ---------- */
 .reg-seal-detail {
   margin-top: 3px;
   font-size: 12px;
   max-width: 220px;
 }
-.reg-tamper {
-  margin-top: 18px;
-  padding: 12px;
-  border: 1px dashed #b0b8c4;
-  border-radius: 10px;
-}
-.reg-tamper__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-.reg-tamper__row button {
-  padding: 5px 10px;
-  border: 1px solid #b0b8c4;
-  border-radius: 8px;
-  background: #fff;
-  font-size: 13px;
-  cursor: pointer;
-}
+
