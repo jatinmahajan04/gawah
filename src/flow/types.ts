@@ -20,7 +20,8 @@ export type Input = {
 };
 
 /** Where to go next. `prefix` is said before the target state's own line (e.g. "हाँ या नहीं में बताइए।"). */
-export type Step = { to: string; prefix?: string } | { end: true };
+/** again: the same question asked again after a non-answer (counts toward the on-screen fallback). */
+export type Step = { to: string; prefix?: string; again?: boolean } | { end: true };
 
 /** Side effects a flow may ask the runner / UI for. */
 export type Effects = {

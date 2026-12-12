@@ -99,16 +99,19 @@ test('"पता नहीं" at confirm does not file; "हाँ" then files'
   expect((await store(page)).complaints).toHaveLength(1);
 });
 
-test('two non-answers at confirm show हाँ / नहीं buttons; tapping हाँ files', async ({ page }) => {
+test('three non-answers at confirm: Gawah points to the screen once and shows हाँ / नहीं; tapping हाँ files', async ({ page }) => {
   await exampleToConfirm(page);
   await expect(page.getByTestId('btn-yes')).toHaveCount(0);
 
   await say(page, 'confirm', 'पता नहीं');
   await waitListening(page, 'confirm');
-  await expect(page.getByTestId('btn-yes')).toHaveCount(0);
-
   await say(page, 'confirm', 'मालूम नहीं');
   await waitListening(page, 'confirm');
+  await expect(page.getByTestId('btn-yes')).toHaveCount(0);
+
+  await say(page, 'confirm', 'शायद');
+  await waitListening(page, 'confirm');
+  await expectLastGawah(page, 'स्क्रीन पर हाँ या नहीं दबाइए');
   await expect(page.getByTestId('btn-yes')).toBeVisible();
   await expect(page.getByTestId('btn-no')).toBeVisible();
   expect((await store(page)).complaints).toHaveLength(0);

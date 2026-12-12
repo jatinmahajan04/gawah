@@ -20,12 +20,17 @@ import type {
 // ---------- shared lines + policy helpers ----------
 
 export const UNCLEAR_LINE = 'आवाज़ साफ़ नहीं आई, एक बार फिर बोलिए।';
+/** Said once, on the 3rd unclear try, when the on-screen answer appears. */
+export const SCREEN_YESNO_LINE = 'आवाज़ साफ़ नहीं आ रही। स्क्रीन पर हाँ या नहीं दबाइए।';
+export const SCREEN_TEXT_LINE = 'आवाज़ साफ़ नहीं आ रही। कोई स्क्रीन पर लिखकर बता सकता है, या फिर से बोलिए।';
+/** "आवाज़ साफ़ नहीं आई" is said at most this many times per question; after that, the screen takes over quietly. */
+export const UNCLEAR_SPOKEN_MAX = 2;
 export const IDLE_LINE = 'मैं यहीं हूँ, जब चाहें बोलिए।';
 export const YESNO_HINT = 'हाँ या नहीं में बताइए।';
 export const ERROR_LINE = 'कुछ गड़बड़ हो गई। माइक बटन दबाकर फिर से शुरू करें।';
 export const MIN_CONFIDENCE = 0.5;
 /** After this many unclear / non-answers on a yes/no question, big हाँ / नहीं buttons appear. */
-export const YESNO_BUTTONS_AFTER = 2;
+export const YESNO_BUTTONS_AFTER = 3;
 /** Failed tries (unclear speech or a non-answer) on a spoken answer before the typing box appears. */
 export const TEXT_INPUT_AFTER = 3;
 const MAX_LOG = 300;
@@ -70,7 +75,7 @@ export function bestOf<T extends object>(alts: Alternative[], fn: (text: string)
 }
 
 /** Re-ask the same question, with an optional lead-in. */
-export const reask = (id: string, prefix?: string): Step => (prefix ? { to: id, prefix } : { to: id });
+export const reask = (id: string, prefix?: string): Step => (prefix ? { to: id, prefix, again: true } : { to: id, again: true });
 
 /** onUnclear for yes/no questions: noise -> default retry; a non-yes/no answer -> "हाँ या नहीं में बताइए। <question>". */
 export function unclearYesNo<D>(id: string): UnclearHandler<D> {
@@ -202,13 +207,16 @@ export class Runner {
           this.silenceCount = 0;
           this.retries = 0;
           current = id;
-        } else if (def.expect !== 'none') {
+        } else if (step.again) {
           this.retries++;
         }
         this.set({ state: id, idle: false, showYesNo: this.yesNoVisible(def), showText: this.textVisible(def) });
 
-        const line = def.say(d);
-        const text = [step.prefix, line].filter(Boolean).join(' ');
+        // A question asked again after non-answers: twice in full, then once point to the screen, then quietly.
+        const fails: number = step.again ? this.unclearCount + this.retries : 0;
+        const line: string | null = fails > UNCLEAR_SPOKEN_MAX + 1 ? null : fails === UNCLEAR_SPOKEN_MAX + 1 ? this.screenLine(def) : def.say(d);
+        const prefix = fails > UNCLEAR_SPOKEN_MAX ? undefined : step.prefix;
+        const text = [prefix, line].filter(Boolean).join(' ');
         if (text) await this.say(text, def.voice);
         if (!alive()) return;
 
@@ -317,11 +325,16 @@ export class Runner {
   }
 
   private textVisible<D>(def: StateDef<D>): boolean {
-    return (def.expect === 'free' || def.expect === 'slot') && this.unclearCount + this.retries >= TEXT_INPUT_AFTER;
+    const typed = def.expect === 'free' || def.expect === 'slot' || def.expect === 'period';
+    return typed && this.unclearCount + this.retries >= TEXT_INPUT_AFTER;
+  }
+
+  private screenLine<D>(def: StateDef<D>): string {
+    return def.expect === 'yesno' ? SCREEN_YESNO_LINE : SCREEN_TEXT_LINE;
   }
 
   private yesNoVisible<D>(def: StateDef<D>): boolean {
-    return def.expect === 'yesno' && (this.unclearCount >= YESNO_BUTTONS_AFTER || !this.canListen());
+    return def.expect === 'yesno' && (this.unclearCount + this.retries >= YESNO_BUTTONS_AFTER || !this.canListen());
   }
 
   private async say(text: string, voice: Voice = 'gawah'): Promise<void> {
@@ -456,12 +469,16 @@ export class Runner {
   }
 
   private async unclear<D>(def: StateDef<D>, d: D, fx: Effects, input: Input | null): Promise<Step | 'again'> {
-    this.unclearCount++;
-    if (def.expect === 'yesno' && this.unclearCount >= YESNO_BUTTONS_AFTER) this.set({ showYesNo: true });
-    if (this.textVisible(def)) this.set({ showText: true });
     const res = def.onUnclear(d, input, fx);
+    // A re-ask step is counted once, when the question is asked again; other steps move on.
     if (res !== 'retry') return res;
-    await this.say(UNCLEAR_LINE);
+    this.unclearCount++;
+    if (def.expect === 'yesno' && this.unclearCount + this.retries >= YESNO_BUTTONS_AFTER) this.set({ showYesNo: true });
+    if (this.textVisible(def)) this.set({ showText: true });
+    // Never nag: twice by voice, then once point to the screen, then listen quietly.
+    const fails = this.unclearCount + this.retries;
+    if (fails <= UNCLEAR_SPOKEN_MAX) await this.say(UNCLEAR_LINE);
+    else if (fails === UNCLEAR_SPOKEN_MAX + 1) await this.say(this.screenLine(def));
     return 'again';
   }
 }

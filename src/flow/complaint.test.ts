@@ -169,20 +169,34 @@ describe('complaint flow: confirm never files without a clear yes', () => {
     expect(io.lines.at(-1)).toBe(`${YESNO_HINT} ${READBACK}`);
     await say('पता नहीं');
     expect(loadStore().complaints).toHaveLength(0);
-    // two non-answers -> big हाँ / नहीं buttons
+    expect(runner.getSnapshot().showYesNo).toBe(false);
+    // the third non-answer -> pointed to the screen once, big हाँ / नहीं buttons
+    const { SCREEN_YESNO_LINE } = await import('./runner');
+    await say('शायद');
+    expect(io.lines.at(-1)).toBe(SCREEN_YESNO_LINE);
     expect(runner.getSnapshot().showYesNo).toBe(true);
+    expect(loadStore().complaints).toHaveLength(0);
     await say('हाँ');
     expect(loadStore().complaints).toHaveLength(1);
     expect(io.lines.at(-1)).toContain('RBI लोकपाल को भेज दी गई');
   });
 
-  it('low confidence -> unclear line, listen again; two -> buttons; tapped हाँ files', async () => {
+  it('unclear twice by voice; the 3rd time points to the screen once and shows buttons; then quiet; tapped हाँ files', async () => {
+    const { SCREEN_YESNO_LINE } = await import('./runner');
     const { io, runner, say } = await play(complaintFlow, {}, [EXAMPLE, 'सवेरा फाइनेंस', 'हाँ']);
+    await say(low('हाँ'));
+    expect(io.lines.at(-1)).toBe(UNCLEAR_LINE);
     await say(low('हाँ'));
     expect(io.lines.at(-1)).toBe(UNCLEAR_LINE);
     expect(runner.getSnapshot().showYesNo).toBe(false);
     await say(low('हाँ'));
+    expect(io.lines.at(-1)).toBe(SCREEN_YESNO_LINE);
     expect(runner.getSnapshot().showYesNo).toBe(true);
+    const spoken = io.lines.length;
+    await say(low('हाँ'));
+    await say(low('हाँ'));
+    expect(io.lines.length).toBe(spoken); // no more nagging
+    expect(runner.getSnapshot().state).toBe('confirm');
     expect(loadStore().complaints).toHaveLength(0);
     runner.inject('हाँ'); // the हाँ button
     await say();
