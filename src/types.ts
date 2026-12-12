@@ -119,7 +119,7 @@ export type EvidenceItem = {
   seq: number;
   at: string; // ISO
   who: 'borrower' | 'agent' | 'gawah' | 'unknown';
-  kind: 'statement' | 'answer' | 'readback' | 'confirm' | 'line' | 'audio';
+  kind: 'statement' | 'answer' | 'readback' | 'confirm' | 'line' | 'audio' | 'amendment';
   text: string;
   /** RBI rules this item alone breaks (agent lines). */
   ruleIds?: number[];
@@ -151,6 +151,11 @@ export type Verification = {
   routeEn: string[];
 };
 
+/** add: more detail. soften: takes back part of it. withdraw: asks to drop the complaint. */
+export type AmendKind = 'add' | 'soften' | 'withdraw';
+/** Something she said after filing. Appended and sealed; the original is never changed. */
+export type Amendment = { at: string /* ISO */; text: string; kind: AmendKind; daysAfter: number };
+
 export type Complaint = {
   /** GW-YYYYMMDD-NNN, date = filing date, NNN = sequence that day starting 001. */
   ref: string;
@@ -167,6 +172,8 @@ export type Complaint = {
   /** Hash-chained evidence and its seal (head = last item's hash). */
   chain?: EvidenceItem[];
   seal?: EvidenceSeal;
+  /** Added after filing, oldest first. The original statement stays as it was. */
+  amendments?: Amendment[];
 };
 
 /**

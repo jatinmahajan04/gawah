@@ -76,11 +76,19 @@ export default function Regulator() {
 
       {s.alerts.length > 0 && (
         <section className="reg-alerts" data-testid="reg-alerts">
-          <h2>Patterns across borrowers</h2>
+          <h2>Alerts</h2>
           <ul>
             {s.alerts.map((a, i) => (
-              <li key={i}>
-                <b>{a.lender}</b>: {a.text}
+              <li key={i} className={a.kind === 'pressure' ? 'reg-alert--pressure' : undefined} data-testid={a.kind === 'pressure' ? 'reg-pressure' : undefined}>
+                {a.kind === 'pressure' ? (
+                  <>
+                    <b>Possible pressure on borrower · {a.ref} ({a.lender})</b>: {a.text}
+                  </>
+                ) : (
+                  <>
+                    <b>{a.lender}</b>: {a.text}
+                  </>
+                )}
               </li>
             ))}
           </ul>
@@ -129,7 +137,30 @@ export default function Regulator() {
                 <tr key={k.ref} className={k.sample ? 'reg-sample' : 'reg-own'} data-testid={k.sample ? undefined : 'reg-own-case'}>
                   <td>{k.ref}</td>
                   <td>{k.lender}</td>
-                  <td>{k.tier ? TIER[k.tier] : '-'}</td>
+                  <td className="reg-wrap">
+                    {k.tier ? TIER[k.tier] : '-'}
+                    {k.pressure && (
+                      <span className={`reg-flag reg-flag--${k.pressure.level}`} data-testid="reg-flag">
+                        {k.pressure.level === 'alert' ? 'Weakened after filing' : 'Changed soon after filing'}
+                      </span>
+                    )}
+                    {k.complaint?.amendments?.length ? (
+                      <details className="reg-history">
+                        <summary>Original + {k.complaint.amendments.length} later</summary>
+                        <p>
+                          <b>Original:</b> "{k.complaint.slots?.agentSaid ?? '-'}"
+                        </p>
+                        {k.complaint.amendments.map((a, i) => (
+                          <p key={i}>
+                            <b>
+                              Day {a.daysAfter}, {a.kind}:
+                            </b>{' '}
+                            "{a.text}"
+                          </p>
+                        ))}
+                      </details>
+                    ) : null}
+                  </td>
                   <td>Grade {k.grade}</td>
                   <td>{k.rules.map((r) => RULE_SHORT[r]).join(', ') || '-'}</td>
                   <td>{k.source === 'call' ? 'Recorded call' : 'Spoken'}</td>

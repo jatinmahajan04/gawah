@@ -1048,3 +1048,32 @@ button {
 .typebox__row { display: flex; gap: 8px; }
 .typebox__row .field { flex: 1; min-width: 0; font-size: 20px; }
 .reg td.reg-wrap { white-space: normal; min-width: 220px; }
+
+/* ---------- regulator: changes after filing ---------- */
+.reg-alert--pressure {
+  border-left: 4px solid #c0392b;
+  padding-left: 8px;
+}
+.reg-flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.reg-flag--alert {
+  color: #fff;
+  background: #c0392b;
+}
+.reg-flag--note {
+  color: #7a5200;
+  background: #fde8b0;
+}
+.reg-history {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.reg-history p {
+  margin: 2px 0;
+}

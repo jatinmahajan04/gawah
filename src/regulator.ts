@@ -2,6 +2,7 @@
 // Pure functions over saved complaints, plus clearly labelled sample cases from other (made-up) borrowers.
 import type { Complaint, RoutedRecord, RuleId, Tier } from './types';
 import { brokenRules } from './rules';
+import { pressureOf, type Pressure } from './amend';
 
 export type Case = {
   ref: string;
@@ -15,10 +16,12 @@ export type Case = {
   sealed: boolean;
   sample: boolean;
   complaint?: Complaint;
+  /** Changed after filing: alert = weakened (possible pressure), note = changed soon after filing. */
+  pressure?: Pressure | null;
 };
 
 export type LenderRow = { lender: string; cases: number; threats: number; family: number; night: number; gradeA: number };
-export type Alert = { lender: string; text: string };
+export type Alert = { lender: string; text: string; ref?: string; kind?: 'pressure' | 'pattern' };
 
 /** Saved on her phone but not sent to the regulator, with the reason, so nothing seems to vanish. */
 export type Unsent = { ref: string; createdAt: string; what: string; reason: string };
@@ -50,6 +53,7 @@ export function caseOf(c: Complaint, sample = false): Case {
     sealed: Boolean(c.seal),
     sample,
     complaint: c,
+    pressure: pressureOf(c),
   };
 }
 
@@ -100,9 +104,13 @@ export function regulatorStats(complaints: Complaint[], records: RoutedRecord[] 
   }
   const lenders = [...rows.values()].sort((a, b) => b.cases - a.cases);
   const alerts: Alert[] = [];
+  // Possible pressure on one borrower comes first: someone may need a call today.
+  for (const k of cases) {
+    if (k.pressure?.level === 'alert') alerts.push({ lender: k.lender, ref: k.ref, kind: 'pressure', text: k.pressure.text });
+  }
   for (const r of lenders) {
-    if (r.threats >= 3) alerts.push({ lender: r.lender, text: `${r.threats} verified threat complaints: audit this lender's recovery calls` });
-    if (r.night >= 3) alerts.push({ lender: r.lender, text: `${r.night} calls outside 9 am to 6 pm: request call recordings for those dates` });
+    if (r.threats >= 3) alerts.push({ lender: r.lender, kind: 'pattern', text: `${r.threats} verified threat complaints: audit this lender's recovery calls` });
+    if (r.night >= 3) alerts.push({ lender: r.lender, kind: 'pattern', text: `${r.night} calls outside 9 am to 6 pm: request call recordings for those dates` });
   }
   const sent = cases.filter((k) => k.tier !== 3);
   return {

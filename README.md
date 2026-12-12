@@ -72,6 +72,14 @@ Today a borrower must complain to the lender first, the same company whose agent
 - Every complaint's evidence is sealed in a SHA-256 hash chain; editing any word, time or order later breaks the seal.
 - In the prototype the identity and credit-bureau checks are simulated and marked "डेमो". Under today's RBI Ombudsman scheme a complaint must first go to the lender; the letter says this process is a proposal.
 
+### Changes after filing: added, never edited
+
+A filed complaint is never edited, not even by her. On the letter ("इसमें कुछ जोड़ना या बदलना है") or in पूछिए ("शिकायत में कुछ जोड़ना है", "सवेरा वाली शिकायत वापस लेनी है") she says what to add, Gawah reads it back, and on "हाँ" it is appended to the sealed evidence after the original. The original statement always stays with the regulator.
+
+- A rule-based check sorts each change into an addition, a softening ("गलती से बोल दिया", "धमकी नहीं दी") or a withdrawal ("रहने दो", "शिकायत वापस"). Anything unclear is saved as an addition.
+- Softening or withdrawing does not close the case. A withdrawal shows as "वापसी का अनुरोध (RBI पुष्टि करेगा)", and the regulator sees a "possible pressure on borrower" alert asking it to call her from its own number. Any change within 7 days of filing gets a softer "changed soon after filing" note.
+- So if the original no longer matches its seal, the change did not come through Gawah, because she has no way to edit it.
+
 ### Live witness mode (कॉल tab)
 
 "लाइव कॉल रिकॉर्ड करें": hold a real recovery call on speaker next to the device. Gawah announces the recording out loud, transcribes the call as it happens and records the audio. "रोकिए" or saying "कॉल खत्म" ends it. Gawah then reads back each flagged line and asks "क्या यह एजेंट ने कहा था?", so her own words never count against her, reads back any payment promise, and files a grade-A complaint using the real time of the call.
@@ -82,7 +90,7 @@ A router decides what the complaint is about before any field is filled. Loan-re
 
 ### Regulator view
 
-Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, and a "Verify seal" button that rechecks each case's hash chain. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
+Open `/?view=regulator` (or Settings, नियामक का दृश्य) in a second tab: verified cases by tier, by rule and by lender, patterns across borrowers, pressure alerts when a complaint is softened or withdrawn after filing (with the original and each change), and a "Verify seal" button that rechecks each case's hash chain. It updates when a complaint is filed in the other tab. Sample cases from other borrowers are clearly labelled.
 
 ### Recorded call (कॉल tab)
 
@@ -96,7 +104,7 @@ Three sample recovery calls are simulated with text-to-speech.
 
 ### Ask (पूछिए tab)
 
-"पूछिए, क्या जानना है?" She asks, for example, "कितनी शिकायतें भेजी हैं?" or "मेरी शिकायत का क्या हुआ?" and Gawah answers aloud only from her saved complaints and calls.
+"पूछिए, क्या जानना है?" She asks, for example, "कितनी शिकायतें भेजी हैं?" or "मेरी शिकायत का क्या हुआ?" and Gawah answers aloud only from her saved complaints and calls. She can point at one complaint by company ("सवेरा वाली"), by order ("दूसरी शिकायत") or by date ("5 दिसंबर वाली"), hear all of them ("सारी शिकायतें बताओ"), or ask about a saved ration complaint.
 If it does not have the answer: "यह मेरे पास नहीं है।"
 
 ## What happens when speech fails
@@ -132,6 +140,7 @@ Each rule is shown on the letter as broken, not broken or unsure; broken rules q
 | `src/complaint.ts` | Builds the complaint, read-back text and letter |
 | `src/verify.ts` | Gawah's six checks, evidence grade and tier |
 | `src/evidence.ts` | SHA-256 hash chain that seals the evidence |
+| `src/amend.ts` | Changes after filing: append-only amendments and the pressure alert |
 | `src/modules/` | Module registry and router |
 | `src/flow/witness.ts` | Live witness mode |
 | `src/regulator.ts` | Regulator view aggregates and pattern alerts |

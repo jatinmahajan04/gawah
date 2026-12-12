@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { runner, debugMode, speechSupported } from './runtime';
 import { complaintFlow } from './flow/complaint';
 import { callFlow, type Scenario } from './flow/call';
-import { askFlow } from './flow/ask';
+import { amendFlow, askFlow } from './flow/ask';
 import { witnessFlow } from './flow/witness';
 import type { Screen } from './flow/types';
 import { clearStore } from './store';
@@ -22,6 +22,7 @@ import { BackIcon, DocIcon, GawahMark, GearIcon, HomeIcon, PhoneIcon, QuestionIc
 
 const startComplaint = (greet: boolean) => void runner.start(complaintFlow, { greet });
 const startAsk = () => void runner.start(askFlow, undefined);
+const startAmend = (ref: string) => void runner.start(amendFlow, { amendRef: ref });
 const playCall = (scenario: Scenario) => void runner.start(callFlow, { scenario });
 const startWitness = () => void runner.start(witnessFlow, undefined);
 const stopWitness = () => runner.stopWitness();
@@ -78,7 +79,7 @@ export default function App() {
   };
 
   let body: ReactNode = null;
-  if (screen === 'letter' && snap.letter) body = <LetterView c={snap.letter} onBack={back} />;
+  if (screen === 'letter' && snap.letter) body = <LetterView c={snap.letter} onBack={back} onAmend={snap.flow ? undefined : () => startAmend(snap.letter!.ref)} />;
   else if (screen === 'list') body = <ComplaintList onOpen={(c) => runner.openLetter(c)} />;
   else if (screen === 'call') body = snap.call ? (
       <CallScreen call={snap.call} active={snap.flow !== null} onBack={back} onStop={stopWitness} />

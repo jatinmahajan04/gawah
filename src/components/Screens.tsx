@@ -5,6 +5,7 @@ import type { CallView } from '../flow/types';
 import { CALLS, DEMO_LENDER, SCENARIOS, type Scenario } from '../flow/call';
 import { HI_MONTHS } from '../parse/datetime';
 import { loadStore } from '../store';
+import { statusLabel } from '../amend';
 import { brokenRules } from '../rules';
 import { getLlmConfig, getLlmField, setLlmConfig } from '../llm';
 import { pushDebugLowConfidence, pushDebugSilence, pushDebugText } from '../speech';
@@ -32,7 +33,7 @@ export function HomeHero() {
 
 // ---------- letter ----------
 
-export function LetterView({ c, onBack }: { c: Complaint; onBack: () => void }) {
+export function LetterView({ c, onBack, onAmend }: { c: Complaint; onBack: () => void; onAmend?: () => void }) {
   const broken = brokenRules(c.rules).length;
   return (
     <article className="letter" data-testid="letter">
@@ -40,7 +41,7 @@ export function LetterView({ c, onBack }: { c: Complaint; onBack: () => void }) 
         <span className="letter__badge">{broken ? <CheckIcon size={34} /> : <DocIcon size={34} />}</span>
         <div>
           <p className="letter__status" data-testid="complaint-status">
-            {c.status}
+            {statusLabel(c)}
           </p>
           <p className="letter__ref" data-testid="complaint-ref">
             {c.ref}
@@ -65,6 +66,11 @@ export function LetterView({ c, onBack }: { c: Complaint; onBack: () => void }) 
         {c.letterEn}
       </pre>
       <p className="letter__help">RBI हेल्पलाइन: 14448</p>
+      {onAmend && (
+        <button type="button" className="big-btn big-btn--ghost" data-testid="letter-amend" onClick={onAmend}>
+          इसमें कुछ जोड़ना या बदलना है
+        </button>
+      )}
       <button type="button" className="big-btn" data-testid="letter-back" onClick={onBack}>
         वापस
       </button>
@@ -97,7 +103,7 @@ export function ComplaintList({ onOpen }: { onOpen: (c: Complaint) => void }) {
               <span className="card__title">{c.slots.lender ?? 'शिकायत'}</span>
               <span className="card__ref">{c.ref}</span>
               <span className="card__meta">
-                {dateHi(c.createdAt)} · <span className={`pill${c.status === 'सहेजी गई' ? ' pill--saved' : ''}`}>{c.status}</span>
+                {dateHi(c.createdAt)} · <span className={`pill${c.status === 'सहेजी गई' ? ' pill--saved' : ''}`}>{statusLabel(c)}</span>
               </span>
             </span>
           </button>

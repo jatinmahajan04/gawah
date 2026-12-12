@@ -20,10 +20,15 @@ function canonical(prevHash: string, it: Omit<EvidenceItem, 'hash'>): string {
 }
 
 export async function buildChain(drafts: EvidenceDraft[]): Promise<EvidenceItem[]> {
-  const out: EvidenceItem[] = [];
-  let prev = GENESIS;
-  for (const [i, d] of drafts.entries()) {
-    const base: Omit<EvidenceItem, 'hash'> = { ...d, seq: i + 1, prevHash: prev };
+  return extendChain([], drafts);
+}
+
+/** Append items after an existing chain. Earlier items are kept exactly as they are. */
+export async function extendChain(chain: EvidenceItem[], drafts: EvidenceDraft[]): Promise<EvidenceItem[]> {
+  const out: EvidenceItem[] = [...chain];
+  let prev = chain.at(-1)?.hash ?? GENESIS;
+  for (const d of drafts) {
+    const base: Omit<EvidenceItem, 'hash'> = { ...d, seq: out.length + 1, prevHash: prev };
     const hash = await sha256Hex(canonical(prev, base));
     out.push({ ...base, hash });
     prev = hash;
