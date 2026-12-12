@@ -90,7 +90,7 @@ function stage(cv: HTMLCanvasElement, opts: { z: number; y?: number; tilt?: [num
     });
     renderer.dispose();
   };
-  return { world, camera, ticks, dispose, dragging: () => Boolean(down) };
+  return { world, camera, ticks, dispose };
 }
 
 function canvasTexture(w: number, h: number, paint: (x: CanvasRenderingContext2D) => void) {
@@ -135,10 +135,10 @@ export function chainScene(cv: HTMLCanvasElement) {
       ? [(i - (n - 1) / 2) * 3.4, -1.9 + Math.sin(i * 1.3) * 0.45, Math.cos(i * 1.1) * 0.9 - 0.5]
       : [Math.sin(i * 2) * 0.6, ((n - 1) / 2 - i) * 1.75 - 1.4, 0];
 
-  s.ticks.push((t, dt) => {
+  s.ticks.push((_, dt) => {
     slabs.forEach((m, i) => {
       const [x, y, z] = home(i, slabs.length);
-      m.position.set(ease(m.position.x, x, dt), ease(m.position.y, y + (still() ? 0 : Math.sin(t * 0.8 + i) * 0.12), dt), ease(m.position.z, z, dt));
+      m.position.set(ease(m.position.x, x, dt), ease(m.position.y, y, dt), ease(m.position.z, z, dt));
     });
     links.forEach((l, k) => {
       l.position.lerpVectors(slabs[k].position, slabs[k + 1].position, 0.5);
@@ -207,19 +207,16 @@ export function ringsScene(cv: HTMLCanvasElement, onStep: (i: number) => void) {
   const colour = () => rings.forEach((m, i) => (m.material as THREE.MeshStandardMaterial).color.set(passed[i] ? 0x6fd6c8 : 0xc9b98a));
   colour();
   let shown = -1;
-  s.ticks.push((t, dt) => {
+  s.ticks.push((_, dt) => {
     const top = cv.getBoundingClientRect().top;
     const open = Math.max(0, Math.min(1, 1 - (top - 80) / (innerHeight * 0.7)));
-    const n = still() ? 0 : Math.floor(t / 1.4) % 6;
+    // The lit check follows the scroll, so it moves only when she does.
+    const n = Math.max(0, Math.min(5, Math.floor(((innerHeight * 0.75 - top) / (innerHeight * 0.7)) * 6)));
     rings.forEach((m, i) => {
       m.position.y = ease(m.position.y, (2.5 - i) * (0.22 + open * 0.72), dt);
       m.scale.setScalar(ease(m.scale.x, i === n ? 1.14 : 1, dt));
     });
     if (n !== shown) onStep((shown = n));
-    if (!still()) {
-      core.rotation.set(t * 0.3, t * 0.6, 0);
-      if (!s.dragging()) s.world.rotation.y += dt * 0.12;
-    }
   });
   return {
     set(next: boolean[]) {

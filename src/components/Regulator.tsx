@@ -69,7 +69,7 @@ function SealButton({ k }: { k: Case }) {
   // A verdict belongs to the content it was computed for; once the complaint changes, it needs a fresh check.
   const sig = k.complaint ? JSON.stringify([k.complaint.chain, k.complaint.slots, k.complaint.letterHi, k.complaint.letterEn]) : '';
   const res = checked?.sig === sig ? checked : null;
-  if (!k.complaint?.chain) return <span className="reg-muted">{k.sample ? 'sample' : '-'}</span>;
+  if (!k.complaint?.chain) return <span className="reg-muted">{k.sample ? 'Sample' : '-'}</span>;
   const code = receiptCode(k.ref);
   return (
     <div>
