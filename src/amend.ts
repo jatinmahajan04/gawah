@@ -12,7 +12,9 @@ const phrases = (list: string) => list.split('|').map(norm);
 const WITHDRAW = phrases(
   'शिकायत वापस|वापस लेनी|वापस लेना|वापस ले लो|वापस ले लीजिए|वापस ले लीजिये|केस वापस|शिकायत हटा|शिकायत रद्द|रद्द कर|कैंसल कर|कैंसिल कर|' +
     'शिकायत नहीं करनी|नहीं करनी शिकायत|शिकायत बंद|रहने दो|रहने दीजिए|रहने दीजिये|समझौता हो|मामला सुलझ|बात सुलझ|' +
-    'cancel|withdraw|wapas le|shikayat wapas|rehne do|rahne do',
+    'वापस ले सकते|वापस ले सकती|वापस ले सकता|वापस करवा|वापस करवानी|दर्ज नहीं करवाना|दर्ज नहीं करवानी|दर्ज नहीं करानी|दर्ज नहीं कराना|' +
+    'नहीं करवाना चाहता|नहीं करवाना चाहती|नहीं करवानी|शिकायत नहीं चाहिए|कंप्लेंट वापस|कंप्लेंट नहीं करवा|कंप्लेंट दर्ज नहीं|कम्प्लेंट वापस|' +
+    'cancel|withdraw|wapas le|shikayat wapas|complaint wapas|rehne do|rahne do',
 );
 // Taking back part of what she said.
 const SOFTEN = phrases(
@@ -33,6 +35,10 @@ export function classifyAmendment(text: string): AmendKind {
   if (includesAny(text, SOFTEN)) return 'soften';
   return 'add';
 }
+
+const RANK: Record<AmendKind, number> = { add: 0, soften: 1, withdraw: 2 };
+/** Fail safe: a hint (from the LLM) can only make a change count as more serious, never less. */
+export const atLeast = (a: AmendKind, hint?: AmendKind): AmendKind => (hint && RANK[hint] > RANK[a] ? hint : a);
 
 export const isWeakening = (a: Amendment) => a.kind !== 'add';
 
@@ -67,8 +73,13 @@ function letterAddendum(a: Amendment, when: Date): { hi: string; en: string } {
 }
 
 /** A new complaint object with the amendment appended and sealed. The original chain items are untouched. */
-export async function amendComplaint(c: Complaint, text: string, now: Date): Promise<Complaint> {
-  const a: Amendment = { at: now.toISOString(), text: text.trim(), kind: classifyAmendment(text), daysAfter: daysBetween(c.createdAt, now) };
+export async function amendComplaint(c: Complaint, text: string, now: Date, hint?: AmendKind): Promise<Complaint> {
+  const a: Amendment = {
+    at: now.toISOString(),
+    text: text.trim(),
+    kind: atLeast(classifyAmendment(text), hint),
+    daysAfter: daysBetween(c.createdAt, now),
+  };
   const drafts = [
     { at: a.at, who: 'borrower' as const, kind: 'amendment' as const, text: a.text },
     { at: a.at, who: 'borrower' as const, kind: 'confirm' as const, text: 'हाँ' },

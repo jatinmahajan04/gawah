@@ -1,13 +1,15 @@
 // The spoken complaint flow as an explicit state table. React-free.
-import type { Alternative, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots } from '../types';
+import type { Alternative, AmendKind, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots } from '../types';
 import { QUESTIONS, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
 import { brokenRules, checkRules } from '../rules';
 import { buildComplaint, readBackText } from '../complaint';
-import { findComplaint, getConsent, loadStore, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
+import { answerQuestion, findComplaint, getConsent, loadStore, sameName, nextRecordRef, nextSeq, saveComplaint, saveRecord, setConsent, speakableRef } from '../store';
 import { amendComplaint, amendSavedLine, classifyAmendment } from '../amend';
+import type { ComplaintBrief } from '../llm';
+import { tokenize } from '../parse/numbers';
 import { amendReadBack } from './ask';
 import { filedLine, verify } from '../verify';
 import { buildChain, ruleTags, sealOf, type EvidenceDraft } from '../evidence';
@@ -96,12 +98,14 @@ export type ComplaintData = {
   /** "किससे बात की?" already asked after a bare "हाँ" to the family question. */
   askedFamilyWho: boolean;
   /** She seems to be updating a complaint she already filed: which one, what she said, and the reply. */
-  update?: { ref: string; text: string; line?: string };
+  update?: { ref: string; text: string; line?: string; hint?: AmendKind };
+  /** Answer to a question she asked at the start (the LLM saw it was a question, not a complaint). */
+  answerLine?: string;
 };
 
 // "पहले वाली शिकायत…", "अब कोई दिक्कत नहीं", "मामला सुलझ गया": about a complaint she already filed.
 const UPDATE_RE =
-  /(?:पहले|पिछली|पिछले|उसी|उस|मेरी|अपनी)\s+(?:वाली\s+)?(?:शिकायत|complaint)\s+(?:में|मे|को|का|के)|शिकायत\s+(?:में|मे)\s+(?:कुछ\s+)?(?:जोड़|जोड|बदल)|अब\s+(?:कोई|कुछ)\s+(?:दिक्कत|दिक़्क़त|परेशानी|समस्या|issue|problem|tension)\s+(?:नहीं|नही)|सब\s+ठीक\s+हो\s+गया|मामला\s+(?:सुलझ|खत्म|ख़त्म)|(?:no|koi)\s+(?:issue|dikkat)/i;
+  /(?:पहले|पिछली|पिछले|उसी|उस|मेरी|अपनी)\s+(?:वाली\s+)?(?:शिकायत|complaint)\s+(?:में|मे)|शिकायत\s+(?:में|मे)\s+(?:कुछ\s+)?(?:जोड़|जोड|बदल)|अब\s+(?:कोई|कुछ)\s+(?:दिक्कत|दिक़्क़त|परेशानी|समस्या|issue|problem|tension)\s+(?:नहीं|नही)|सब\s+ठीक\s+हो\s+गया|मामला\s+(?:सुलझ|खत्म|ख़त्म)|(?:no|koi)\s+(?:issue|dikkat)/i;
 
 /** A complaint she already filed that these words seem to change, or null for a new complaint. */
 export function updateTarget(text: string): Complaint | null {
@@ -116,8 +120,10 @@ export function updateTarget(text: string): Complaint | null {
 export const UPDATE_PREFIX = 'यह आपकी पहले वाली शिकायत के बारे में लगता है।';
 
 export const FAMILY_WHO = 'किससे बात की? घर में किसी से, पड़ोसी से, या किसी और से?';
-/** Rule-based tries on a field before the optional LLM is asked to read her answer. */
-export const LLM_AFTER_TRIES = 2;
+/** Rule-based tries on a field before the optional LLM reads her answer (with her whole story for context). */
+export const LLM_AFTER_TRIES = 1;
+/** Non-answers on a field before it is skipped. */
+const SKIP_TRIES = 2;
 /** What the agent did is the complaint itself: keep asking (the typing box appears at the 3rd try) before giving up. */
 const SKIP_AFTER: Partial<Record<RequiredSlot, number>> = { agentSaid: 5 };
 
@@ -128,6 +134,110 @@ const logHer = (d: ComplaintData, fx: Effects, kind: EvidenceDraft['kind'], text
 };
 
 const now = (fx: Effects) => fx.now();
+
+// ---------- the optional LLM fallbacks: guarded, logged, and always read back to her ----------
+
+/** Everything she has said in this conversation, in order. */
+const storyOf = (d: ComplaintData) => d.log.filter((x) => x.who === 'borrower').map((x) => x.text).join(' । ');
+
+const FIELD_HI: Record<string, string> = { lender: 'कंपनी', datetime: 'दिन और समय', agentSaid: 'एजेंट की बात', familyContacted: 'घरवालों की बात' };
+
+/** Sealed note that the LLM helped read these fields; she still confirms them at the read-back. */
+function logAssist(d: ComplaintData, fx: Effects, fields: string[]): void {
+  if (!fields.length) return;
+  d.log.push({
+    at: fx.now().toISOString(),
+    who: 'gawah',
+    kind: 'assist',
+    text: `AI सहायता से समझा: ${fields.map((f) => FIELD_HI[f] ?? f).join(', ')} (पढ़कर सुनाने पर उनकी पुष्टि ज़रूरी)`,
+  });
+}
+
+const words = (t: string) => tokenize(t).map((x) => x.norm).filter((w) => w.length > 1);
+/** Most of these words were actually said (allowing one-letter slips from speech recognition). */
+function saidBy(candidate: string, her: string, share = 0.6): boolean {
+  const c = words(candidate);
+  const h = words(her);
+  if (!c.length) return false;
+  return c.filter((w) => h.some((x) => sameName(x, w))).length / c.length >= share;
+}
+const HAS_TIME_WORD = /\d|एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ|दस|ग्यारह|बारह|साढ़े|सवा|पौने|बजे|baje/i;
+
+/**
+ * What the LLM returned, kept only where it is backed by her own words: a company or the agent's words
+ * must have been said, a time needs a number she said, a date cannot be in the future or over a year old.
+ */
+export function guardSlots(got: Partial<Slots>, her: string, today: Date): Partial<Slots> {
+  const out: Partial<Slots> = {};
+  if (got.lender && saidBy(got.lender.replace(/फ़?ाइनेंस|finance/gi, ''), her, 1)) out.lender = got.lender;
+  if (got.agentSaid && hasSubstance(got.agentSaid) && saidBy(got.agentSaid, her)) out.agentSaid = got.agentSaid;
+  const dt = got.datetime;
+  if (dt) {
+    const keep = { ...dt };
+    if (keep.date) {
+      const t = new Date(`${keep.date}T12:00:00`);
+      const age = (today.getTime() - t.getTime()) / 86400000;
+      if (Number.isNaN(age) || age < -1 || age > 400) delete keep.date;
+    }
+    if (keep.hour !== undefined && !HAS_TIME_WORD.test(her)) {
+      delete keep.hour;
+      delete keep.minute;
+    }
+    if (keep.date || keep.hour !== undefined) out.datetime = keep;
+  }
+  if (got.familyContacted === true && got.familyEvidence && saidBy(got.familyEvidence, her, 0.5)) {
+    out.familyContacted = true;
+    out.familyEvidence = got.familyEvidence;
+  }
+  return out;
+}
+
+/** Fallback 2: after her story, one LLM read of the whole story for what the rules missed. Never overwrites. */
+async function fillGaps(d: ComplaintData, text: string, fx: Effects): Promise<void> {
+  const s = d.slots;
+  if (!fx.llmExtract || (s.agentSaid && s.lender && !datetimeOpen(s.datetime))) return;
+  try {
+    const got = guardSlots(await fx.llmExtract(text), text, now(fx));
+    const used: string[] = [];
+    if (!s.agentSaid && got.agentSaid) {
+      s.agentSaid = got.agentSaid;
+      used.push('agentSaid');
+    }
+    if (!s.lender && got.lender) {
+      s.lender = got.lender;
+      used.push('lender');
+    }
+    if (datetimeOpen(s.datetime) && got.datetime) {
+      const before = JSON.stringify(s.datetime);
+      s.datetime = mergeDateTime(s.datetime, got.datetime);
+      if (JSON.stringify(s.datetime) !== before) used.push('datetime');
+    }
+    if (s.familyContacted === undefined && got.familyContacted) {
+      s.familyContacted = true;
+      s.familyEvidence = got.familyEvidence;
+      used.push('familyContacted');
+    }
+    logAssist(d, fx, used);
+  } catch {
+    /* rules stand */
+  }
+}
+
+const briefs = (list: Complaint[]): ComplaintBrief[] =>
+  list.map((c) => ({ ref: c.ref, lender: c.slots?.lender ?? '', date: String(c.createdAt).slice(0, 10) }));
+const COMPLAINT_WORD = /शिकायत|कंप्लेंट|कम्प्लेंट|complaint|shikayat/i;
+const QUESTION_WORD = /क्या\s+हुआ|कहाँ|कहां|कितनी|स्टेटस|स्टेट्स|status|पहुँची|पहुंची|जवाब\s+आया|बताओ|बताइए|kya\s+hua/i;
+
+/**
+ * Fallback 1 is asked only when the rules cannot tell what she wants: she has complaints, and she talks
+ * about a complaint, or names one of those companies without telling a new incident (no agent words, no time).
+ */
+function intentUnclear(text: string, slots: Slots): boolean {
+  const list = loadStore().complaints;
+  if (!list.length) return false;
+  if (COMPLAINT_WORD.test(text)) return true;
+  return Boolean(findComplaint(text, list)) && !slots.agentSaid && !slots.datetime;
+}
 
 // ---------- helpers ----------
 
@@ -171,7 +281,7 @@ export function nextStep(d: ComplaintData): Step {
  */
 function skipOrReask(d: ComplaintData, key: RequiredSlot | 'period', id: string): Step {
   d.tries[key] = (d.tries[key] ?? 0) + 1;
-  if (d.tries[key]! >= LLM_AFTER_TRIES) {
+  if (d.tries[key]! >= SKIP_TRIES) {
     d.skipped[key] = true;
     return nextStep(d);
   }
@@ -182,13 +292,18 @@ async function nonAnswer(d: ComplaintData, key: RequiredSlot, id: string, fx?: E
   const tries = (d.tries[key] = (d.tries[key] ?? 0) + 1);
   if (tries >= LLM_AFTER_TRIES && fx?.llmExtract && text) {
     try {
-      const got = await fx.llmExtract(text);
-      if (applyAnswer(d, key, got)) return nextStep(d);
+      // Her whole story plus this answer, so "वही जो पहले बताया" can be read too; only this field is used.
+      const context = [storyOf(d), text].filter(Boolean).join('\n');
+      const got = guardSlots(await fx.llmExtract(context), context, now(fx));
+      if (applyAnswer(d, key, got)) {
+        logAssist(d, fx, [key]);
+        return nextStep(d);
+      }
     } catch {
       /* rules stand */
     }
   }
-  if (tries >= (SKIP_AFTER[key] ?? LLM_AFTER_TRIES)) {
+  if (tries >= (SKIP_AFTER[key] ?? SKIP_TRIES)) {
     d.skipped[key] = true;
     return nextStep(d);
   }
@@ -280,6 +395,42 @@ function fieldIn(input: Input): { field: EditField | null; text: string } {
   return { field: null, text: input.text };
 }
 
+const NO_WORDS = /^(?:\s*(?:नहीं|नही|ना|nahi|nahin|no|जी|गलत|ग़लत|galat|wrong)[\s,।.!]*)+/i;
+/** More than a bare "नहीं": she also said what is wrong. */
+function hasCorrection(text: string): boolean {
+  const rest = text.replace(NO_WORDS, '').trim();
+  return rest.length > 0 && hasSubstance(rest);
+}
+
+/** Put the LLM's corrected fields in the draft; her old words for those fields stop counting. */
+function applyCorrection(d: ComplaintData, got: Partial<Slots>): string[] {
+  const used: string[] = [];
+  const s = d.slots;
+  if (got.lender) {
+    s.lender = got.lender;
+    d.lenderConfirmed = true; // confirmed with the whole read-back
+    used.push('lender');
+  }
+  if (got.datetime) {
+    s.datetime = mergeDateTime(s.datetime, got.datetime);
+    used.push('datetime');
+  }
+  if (got.agentSaid) {
+    s.agentSaid = got.agentSaid;
+    s.agentSaidQuoted = false;
+    d.desc = '';
+    used.push('agentSaid');
+  }
+  if (got.familyContacted !== undefined) {
+    s.familyContacted = got.familyContacted;
+    s.familyEvidence = got.familyEvidence;
+    d.desc = '';
+    used.push('familyContacted');
+  }
+  for (const f of used) d.answers = d.answers.filter((a) => a.slot !== f);
+  return used;
+}
+
 function clearField(d: ComplaintData, field: EditField): void {
   const s = d.slots;
   if (field === 'lender') {
@@ -364,6 +515,36 @@ async function describe(d: ComplaintData, input: Input, fx: Effects): Promise<St
     d.update = { ref: target.ref, text: input.text.trim() };
     return { to: 'isUpdate' };
   }
+  // "मेरी शिकायत का क्या हुआ?" on the home screen: a question about her complaints, answered by the rules.
+  if (loadStore().complaints.length && COMPLAINT_WORD.test(input.text) && QUESTION_WORD.test(input.text)) {
+    const a = answerQuestion(input.text, loadStore(), now(fx));
+    if (a !== 'यह मेरे पास नहीं है।') {
+      d.answerLine = a;
+      return { to: 'answered' };
+    }
+  }
+  // Fallback 1: the rules could not tell whether this is new, a change, a withdrawal or a question.
+  if (fx.llmIntent && intentUnclear(input.text, extractSlots(input.text, { now: now(fx) }))) {
+    try {
+      const list = loadStore().complaints;
+      const r = await fx.llmIntent(input.text, briefs(list));
+      // Only one of her own complaints can be changed, whatever the model says.
+      if (r && (r.intent === 'update' || r.intent === 'withdraw') && r.ref && list.some((c) => c.ref === r.ref)) {
+        d.update = { ref: r.ref, text: input.text.trim(), ...(r.intent === 'withdraw' ? { hint: 'withdraw' as const } : {}) };
+        logAssist(d, fx, ['शिकायत में बदलाव की पहचान']);
+        return { to: 'isUpdate' };
+      }
+      if (r?.intent === 'question') {
+        const a = answerQuestion(input.text, loadStore(), now(fx));
+        if (a !== 'यह मेरे पास नहीं है।') {
+          d.answerLine = a;
+          return { to: 'answered' };
+        }
+      }
+    } catch {
+      /* rules stand */
+    }
+  }
   return describeNew(d, input, fx);
 }
 
@@ -407,6 +588,7 @@ async function describeLoan(d: ComplaintData, input: Input, fx: Effects): Promis
   d.desc = input.text;
   logHer(d, fx, 'statement', input.text);
   d.slots = bestOf(input.alts, (t) => extractSlots(t, { now: n }));
+  await fillGaps(d, input.text, fx);
   return nextStep(d);
 }
 
@@ -443,13 +625,13 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     isUpdate: {
       say: (d) => {
         const c = loadStore().complaints.find((x) => x.ref === d.update?.ref);
-        return `${UPDATE_PREFIX} ${amendReadBack(c, d.update?.text ?? '')}`;
+        return `${UPDATE_PREFIX} ${amendReadBack(c, d.update?.text ?? '', d.update?.hint)}`;
       },
       expect: 'yesno',
       onInput: async (d, _input, fx) => {
         const c = loadStore().complaints.find((x) => x.ref === d.update?.ref);
         if (!c || !d.update) return { to: 'greeting' };
-        const updated = await amendComplaint(c, d.update.text, now(fx));
+        const updated = await amendComplaint(c, d.update.text, now(fx), d.update.hint);
         saveComplaint(updated);
         d.update.line = amendSavedLine(updated.amendments!.at(-1)!.kind);
         fx.showLetter(updated);
@@ -463,6 +645,15 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       },
       onUnclear: unclearYesNo('isUpdate'),
       onSilence: 'repeat',
+    },
+
+    answered: {
+      say: (d) => d.answerLine ?? '',
+      expect: 'none',
+      onInput: () => ({ end: true }),
+      onUnclear: retry,
+      onSilence: 'repeat',
+      onNo: null,
     },
 
     updated: {
@@ -635,6 +826,8 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
           if (!fieldIn(input).field) return { to: 'notSaved' };
           return complaintFlow.states.editWhich.onInput(d, input, fx);
         }
+        // "नहीं, समय 7 बजे था" / "नहीं, आपने पड़ोसी वाली बात छोड़ दी": the correction is already here.
+        if (hasCorrection(input.text)) return complaintFlow.states.editWhich.onInput(d, input, fx);
         return { to: 'editWhich' };
       },
       onUnclear: unclearYesNo('confirm'),
@@ -644,12 +837,27 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     editWhich: {
       say: (d) => (d.editTries ? `${EDIT_QUESTION} ${EDIT_OPTIONS}` : EDIT_QUESTION),
       expect: 'free',
-      onInput: (d, input, fx) => {
+      onInput: async (d, input, fx) => {
         const n = now(fx);
         const { field, text } = fieldIn(input);
         if (!field) {
           // "कुछ नहीं" / "सब सही है" / "हाँ": nothing to change, ask again whether to send.
           if (/कुछ\s*नहीं|सब\s*सही|kuch\s*nahi/i.test(input.text) || parseYesNo(input.alts) === 'yes') return { to: 'confirm' };
+          // Fallback 3: the rules could not place her correction; one LLM read of story + draft + correction.
+          if (fx.llmCorrect && hasCorrection(input.text)) {
+            const story = storyOf(d);
+            try {
+              const got = guardSlots(await fx.llmCorrect(story, d.slots, input.text), `${story} ${input.text}`, n);
+              const used = applyCorrection(d, got);
+              if (used.length) {
+                logHer(d, fx, 'answer', input.text);
+                logAssist(d, fx, used);
+                return { to: 'readBack' };
+              }
+            } catch {
+              /* rules stand */
+            }
+          }
           d.editTries++;
           return d.editTries >= 3 ? { to: 'confirm' } : { to: 'editWhich', prefix: NOT_UNDERSTOOD };
         }

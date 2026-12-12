@@ -178,8 +178,37 @@ const ORDINALS: string[][] = [
   ['छठी', 'छठा', 'sixth'],
 ].map((l) => l.map(normalizeHi));
 const LIST = ['सारी', 'सारे', 'सभी', 'सब', 'list', 'लिस्ट', 'all', 'sab', 'saari', 'sari', 'sabhi'].map(normalizeHi);
-const GENERIC = stems('फाइनेंस|finance|बैंक|bank|कंपनी|company|लिमिटेड|ltd|माइक्रो|micro|लोन|loan|वाले|वाली|वाला|फाइनैंस');
+const GENERIC = stems('फाइनेंस|finance|बैंक|bank|कंपनी|company|लिमिटेड|ltd|माइक्रो|micro|लोन|loan|वाले|वाली|वाला|फाइनैंस|सवेरे|सबेरे|savere');
 const RATION = stems('राशन|ration|अनाज|कोटा|kota');
+
+/** Letters apart (edit distance); stops early once over `max`. */
+export function editDistance(a: string, b: string, max = 3): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      best = Math.min(best, cur[j]);
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The same name heard two ways ("शौनक" / "रौनक"): one letter apart for names of 4 to 6 letters (vowel signs
+ * count), two for longer ones. Shorter words must match exactly.
+ */
+export function sameName(heard: string, name: string): boolean {
+  if (heard === name || (name.length >= 3 && heard.startsWith(name))) return true;
+  const n = [...name].length;
+  // Short words ("को", "कोई", "और") are too common to match loosely.
+  if (n < 4 || [...heard].length < 4) return false;
+  return editDistance(heard, name, 2) <= (n >= 7 ? 2 : 1);
+}
 
 const byAge = (list: Complaint[]) => [...list].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
 
@@ -195,7 +224,7 @@ export function findComplaint(text: string, complaints: Complaint[], now: Date =
     const names = tokenize(c.slots?.lender ?? '')
       .map((t) => t.norm)
       .filter((n) => n.length >= 2 && !GENERIC.some((g) => n.startsWith(g)));
-    return names.length > 0 && names.some((n) => ws.some((w) => w === n || (n.length >= 3 && w.startsWith(n))));
+    return names.length > 0 && names.some((n) => ws.some((w) => !GENERIC.some((g) => w.startsWith(g)) && sameName(w, n)));
   });
   if (byLender.length) return byLender.at(-1)!;
 

@@ -152,10 +152,16 @@ Each rule is shown on the letter as broken, not broken or unsure; broken rules q
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pitch deck: [docs/deck.pdf](docs/deck.pdf).
 
-## Optional LLM
+## Optional LLM (a fallback for understanding, never for deciding)
 
-The settings screen accepts the URL, model name and API key of any OpenAI-compatible chat completions service, stored only in this browser (localStorage). If set, an LLM fills in only the fields the rule-based parser missed.
-On any error or after a 4 second timeout it falls back silently to the rule-based parser. The app works fully without it.
+The rules engine is the primary system and the app works fully without any key. The settings screen accepts the URL, model name and API key of any OpenAI-compatible chat completions service, stored only in this browser (localStorage). With a key set, an LLM is asked only when the rules cannot settle something:
+
+1. **What she wants:** she has filed complaints and talks about one in a way the rules cannot place (new incident, a change, a withdrawal, or a question). It sees her sentence and a short list of her complaints (number, company, date), nothing else.
+2. **Gaps after her story:** one read of her whole story for fields the rules missed, instead of asking field by field.
+3. **Corrections at the read-back:** when she says what is wrong and the rules cannot place it, one read of her story, the draft and her correction.
+4. **A field answer** the rules could not read on the first try, with her story for context.
+
+Guardrails: the LLM never decides whether a rule is broken, the tier, consent, filing or the seal. Its output is kept only where her own words back it (a company or the agent's words must have been said, a time needs a number she said, no future dates), a complaint number must be one of hers, and it can mark a change as more serious but never less. Everything it reads is read back to her and only her "हाँ" makes it real; the sealed evidence notes "AI सहायता से समझा" and the regulator sees "AI-assisted reading, confirmed by her". On any error, no key, or after a 4 second timeout, the rules stand.
 
 ## Limitations
 

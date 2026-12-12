@@ -162,6 +162,8 @@ export class Runner {
         if (alive()) this.set({ call: v });
       },
       llmExtract: this.io.llmExtract,
+      llmIntent: this.io.llmIntent,
+      llmCorrect: this.io.llmCorrect,
       ...(this.io.recordCall
         ? {
             recordCall: (onLine: (text: string) => void) => {

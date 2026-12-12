@@ -28,6 +28,8 @@ export class FakeIO implements FlowIO {
   starved = false;
   recognitionSupported = true;
   llmExtract?: (text: string) => Promise<Partial<Slots>>;
+  llmIntent?: FlowIO['llmIntent'];
+  llmCorrect?: FlowIO['llmCorrect'];
   recordCall?: FlowIO['recordCall'];
   private pendingAbort: (() => void) | null = null;
 

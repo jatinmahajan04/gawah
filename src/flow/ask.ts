@@ -3,7 +3,8 @@
 import { answerQuestion, findComplaint, loadStore, saveComplaint } from '../store';
 import { normalizeHi, parseNumber, tokenize } from '../parse/numbers';
 import { hasSubstance, saysDontKnow } from '../parse/slots';
-import { amendComplaint, amendSavedLine, classifyAmendment } from '../amend';
+import { amendComplaint, amendSavedLine, atLeast, classifyAmendment } from '../amend';
+import type { AmendKind } from '../types';
 import type { Complaint } from '../types';
 import type { FlowDef, Input } from './types';
 import { retry } from './runner';
@@ -44,8 +45,8 @@ const NO_COMPLAINT = 'अभी कोई शिकायत दर्ज नह
 const complaintByRef = (ref?: string): Complaint | undefined => loadStore().complaints.find((c) => c.ref === ref);
 const nameFor = (c?: Complaint) => (c?.slots?.lender ? `${c.slots.lender} वाली शिकायत` : 'आपकी शिकायत');
 
-export function amendReadBack(c: Complaint | undefined, text: string): string {
-  const kind = classifyAmendment(text);
+export function amendReadBack(c: Complaint | undefined, text: string, hint?: AmendKind): string {
+  const kind = atLeast(classifyAmendment(text), hint);
   if (kind === 'withdraw') return `${nameFor(c)} वापस लेने की बात दर्ज कर दूँ? आपकी पहली बात भी RBI के पास रहेगी।`;
   return `${nameFor(c)} में यह जोड़ दूँ: "${text.trim()}"? आपकी पहली बात वैसी ही रहेगी।`;
 }

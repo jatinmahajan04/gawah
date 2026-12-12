@@ -119,7 +119,7 @@ export type EvidenceItem = {
   seq: number;
   at: string; // ISO
   who: 'borrower' | 'agent' | 'gawah' | 'unknown';
-  kind: 'statement' | 'answer' | 'readback' | 'confirm' | 'line' | 'audio' | 'amendment';
+  kind: 'statement' | 'answer' | 'readback' | 'confirm' | 'line' | 'audio' | 'amendment' | 'assist';
   text: string;
   /** RBI rules this item alone breaks (agent lines). */
   ruleIds?: number[];

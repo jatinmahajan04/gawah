@@ -18,6 +18,8 @@ export type Case = {
   complaint?: Complaint;
   /** Changed after filing: alert = weakened (possible pressure), note = changed soon after filing. */
   pressure?: Pressure | null;
+  /** The optional LLM helped read some of her words (she confirmed them at the read-back). */
+  assisted?: boolean;
 };
 
 export type LenderRow = { lender: string; cases: number; threats: number; family: number; night: number; gradeA: number };
@@ -54,6 +56,7 @@ export function caseOf(c: Complaint, sample = false): Case {
     sample,
     complaint: c,
     pressure: pressureOf(c),
+    assisted: Boolean(c.chain?.some((x) => x.kind === 'assist')),
   };
 }
 

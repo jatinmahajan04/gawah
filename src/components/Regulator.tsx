@@ -33,6 +33,7 @@ const KIND: Record<string, string> = {
   line: 'call line',
   audio: 'audio',
   amendment: 'later change',
+  assist: 'AI-assist note',
 };
 
 /** Short verdict on the button, and the reason under it. */
@@ -216,7 +217,14 @@ export default function Regulator() {
                       </details>
                     ) : null}
                   </td>
-                  <td>Grade {k.grade}</td>
+                  <td className="reg-wrap">
+                    Grade {k.grade}
+                    {k.assisted && (
+                      <span className="reg-muted reg-seal-detail" data-testid="reg-assisted" title="The optional AI helped read some of her words; she confirmed them when read back. Rules decided the violations.">
+                        AI-assisted reading, confirmed by her
+                      </span>
+                    )}
+                  </td>
                   <td>{k.rules.map((r) => RULE_SHORT[r]).join(', ') || '-'}</td>
                   <td>{k.source === 'call' ? 'Recorded call' : 'Spoken'}</td>
                   <td><SealButton k={k} /></td>

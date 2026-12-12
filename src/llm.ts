@@ -100,41 +100,35 @@ export function parseLlmSlots(raw: string): Partial<Slots> {
 }
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+export type LlmOpts = { now: Date; config?: LlmConfig | null; timeoutMs?: number; fetchImpl?: FetchLike };
 
-/** Ask the LLM for slots. Never throws; {} on no key, error, bad JSON or after the timeout. */
-export async function extractSlotsLLM(
-  text: string,
-  opts: { now: Date; config?: LlmConfig | null; timeoutMs?: number; fetchImpl?: FetchLike },
-): Promise<Partial<Slots>> {
+/** One chat call. Returns the model's text, or null on no key, error or timeout. Never throws. */
+async function chat(content: string, opts: LlmOpts, maxTokens = 300): Promise<string | null> {
   const cfg = opts.config === undefined ? getLlmConfig() : opts.config;
-  if (!cfg || !text.trim()) return {};
+  if (!cfg) return null;
   const doFetch: FetchLike | undefined = opts.fetchImpl ?? (typeof fetch === 'function' ? fetch.bind(globalThis) : undefined);
-  if (!doFetch) return {};
+  if (!doFetch) return null;
   const ctrl = typeof AbortController === 'function' ? new AbortController() : undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<Partial<Slots>>((resolve) => {
+  const timeout = new Promise<null>((resolve) => {
     timer = setTimeout(() => {
       ctrl?.abort();
-      resolve({});
+      resolve(null);
     }, opts.timeoutMs ?? LLM_TIMEOUT_MS);
   });
-  const call = (async (): Promise<Partial<Slots>> => {
+  const call = (async (): Promise<string | null> => {
     try {
       const res = await doFetch(cfg.url, {
         method: 'POST',
         signal: ctrl?.signal,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` },
-        body: JSON.stringify({
-          model: cfg.model,
-          max_tokens: 300,
-          messages: [{ role: 'user', content: prompt(text, opts.now) }],
-        }),
+        body: JSON.stringify({ model: cfg.model, max_tokens: maxTokens, messages: [{ role: 'user', content }] }),
       });
-      if (!res.ok) return {};
+      if (!res.ok) return null;
       const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-      return parseLlmSlots(body.choices?.[0]?.message?.content ?? '');
+      return body.choices?.[0]?.message?.content ?? null;
     } catch {
-      return {};
+      return null;
     }
   })();
   try {
@@ -142,4 +136,77 @@ export async function extractSlotsLLM(
   } finally {
     clearTimeout(timer);
   }
+}
+
+function jsonIn(raw: string | null): Record<string, unknown> | null {
+  const m = raw ? /\{[\s\S]*\}/.exec(raw) : null;
+  if (!m) return null;
+  try {
+    const o = JSON.parse(m[0]) as unknown;
+    return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fallback 2 (gaps after her story) and per-field help: slots from her words. {} on any problem. */
+export async function extractSlotsLLM(text: string, opts: LlmOpts): Promise<Partial<Slots>> {
+  if (!text.trim()) return {};
+  const raw = await chat(prompt(text, opts.now), opts);
+  return raw ? parseLlmSlots(raw) : {};
+}
+
+// ---------- fallback 1: what does she want? ----------
+
+export type Intent = 'new' | 'update' | 'withdraw' | 'question' | 'other';
+export type IntentResult = { intent: Intent; ref?: string };
+export type ComplaintBrief = { ref: string; lender: string; date: string };
+
+function intentPrompt(text: string, list: ComplaintBrief[]): string {
+  return [
+    'A borrower in India is talking to Gawah, a voice app for complaints about loan recovery agents. Speech recognition may misspell names.',
+    'Her complaints already filed:',
+    ...list.map((c) => `- ${c.ref}: company "${c.lender || 'not stated'}", filed ${c.date}`),
+    '',
+    'Decide what she wants and output ONLY JSON: {"intent": "new" | "update" | "withdraw" | "question" | "other", "ref": "<ref from the list, if about one>"}',
+    '- new: a new incident to complain about',
+    '- update: adds to or changes a filed complaint (including "no problem now", "they were polite")',
+    '- withdraw: wants a filed complaint dropped or taken back',
+    '- question: asks about her complaints or promises',
+    '',
+    `Her words: """${text.slice(0, 1000)}"""`,
+  ].join('\n');
+}
+
+/** Only when the rules cannot tell. The ref must be one of hers; anything else is dropped. */
+export async function classifyIntentLLM(text: string, list: ComplaintBrief[], opts: LlmOpts): Promise<IntentResult | null> {
+  if (!text.trim()) return null;
+  const o = jsonIn(await chat(intentPrompt(text, list), opts, 80));
+  const intent = o?.intent;
+  if (intent !== 'new' && intent !== 'update' && intent !== 'withdraw' && intent !== 'question' && intent !== 'other') return null;
+  const ref = typeof o?.ref === 'string' && list.some((c) => c.ref === o.ref) ? o.ref : undefined;
+  if ((intent === 'update' || intent === 'withdraw') && !ref) return list.length === 1 ? { intent, ref: list[0].ref } : null;
+  return ref ? { intent, ref } : { intent };
+}
+
+// ---------- fallback 3: her correction at the read-back ----------
+
+function correctionPrompt(story: string, draft: Partial<Slots>, correction: string, now: Date): string {
+  const d = draft.datetime;
+  return [
+    `Today is ${ymd(now)}. A borrower in India told Gawah about a call from a loan recovery agent. Gawah read back a draft and she corrected it.`,
+    `Her story: """${story.slice(0, 1500)}"""`,
+    `Draft: lender="${draft.lender ?? ''}", date="${d?.date ?? ''}", hour=${d?.hour ?? 'null'}, agentSaid="${draft.agentSaid ?? ''}", familyContacted=${draft.familyContacted ?? 'null'}`,
+    `Her correction: """${correction.slice(0, 600)}"""`,
+    '',
+    'Output ONLY JSON with just the fields her correction changes or adds (same field names as below; omit the rest):',
+    '{"lender": string, "date": "YYYY-MM-DD", "hour": 0-23, "minute": 0-59, "ampmKnown": boolean, "agentSaid": string (her words), "familyContacted": boolean, "familyEvidence": string}',
+  ].join('\n');
+}
+
+/** The fields her correction changes. {} when nothing could be read. */
+export async function correctDraftLLM(story: string, draft: Partial<Slots>, correction: string, opts: LlmOpts): Promise<Partial<Slots>> {
+  if (!correction.trim()) return {};
+  const raw = await chat(correctionPrompt(story, draft, correction, opts.now), opts);
+  return raw ? parseLlmSlots(raw) : {};
 }

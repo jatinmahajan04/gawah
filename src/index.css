@@ -1080,6 +1080,7 @@ button {
 
 /* ---------- regulator: receipts ---------- */
 .reg-seal-detail {
+  display: block;
   margin-top: 3px;
   font-size: 12px;
   max-width: 220px;

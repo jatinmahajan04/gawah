@@ -372,7 +372,7 @@ describe('complaint flow: alternatives, errors, cancel', () => {
     expect(runner.getSnapshot().state).toBe('greeting');
   });
 
-  it('the LLM is not used while the rules understand her, only after two failed tries on a field', async () => {
+  it('LLM output not backed by her words is dropped; after one failed try the LLM reads the answer with her story', async () => {
     const { FakeIO } = await import('./testkit');
     let calls = 0;
     const io = new FakeIO(['कल रात 10 बजे सवेरा फाइनेंस वाले का फ़ोन आया']);
@@ -381,13 +381,11 @@ describe('complaint flow: alternatives, errors, cancel', () => {
       return { agentSaid: 'पैसे नहीं दिए तो देख लेंगे', lender: 'should not be used' };
     };
     const { say } = await play(complaintFlow, {}, [], io);
-    expect(io.lines.at(-1)).toBe(QUESTIONS.agentSaid);
-    expect(calls).toBe(0);
+    expect(calls).toBe(1); // a gap after her story: one read of the whole story
+    expect(io.lines.at(-1)).toBe(QUESTIONS.agentSaid); // invented words were dropped
     await say('एजेंट ने');
-    expect(calls).toBe(0);
-    await say('हाँ जी');
-    expect(calls).toBe(1);
-    expect(io.lines.at(-1)).toBe('सवेरा फाइनेंस, सही?');
+    expect(calls).toBe(2); // one failed try, then the LLM (with her story for context)
+    expect(io.lines.at(-1)).toContain(QUESTIONS.agentSaid);
   });
 
   it('LLM failure falls back to the rule parser', async () => {

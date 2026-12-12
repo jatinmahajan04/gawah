@@ -115,13 +115,19 @@ describe('telling Gawah about a filed complaint from the home screen', () => {
     expect(await verifyChain(list[0].chain!)).toEqual({ ok: true });
   });
 
-  it('"नहीं, यह नई बात है" goes on as a new complaint', async () => {
+  it('"नहीं" to "is this about your earlier complaint?" goes on as a new complaint', async () => {
     await fileOne('सवेरा फाइनेंस');
-    const { io, say } = await play(complaintFlow, {}, ['पिछली शिकायत के बाद उजाला फाइनेंस के एजेंट ने कल रात 11 बजे फ़ोन करके गाली दी']);
+    const { io, say } = await play(complaintFlow, {}, ['सवेरा वालों ने बोला अब कोई दिक्कत नहीं है']);
     expect(io.lines.at(-1)!.startsWith(UPDATE_PREFIX)).toBe(true);
     await say('नहीं');
     expect(io.lines.at(-1)).not.toContain(UPDATE_PREFIX);
     expect(loadStore().complaints[0].amendments).toBeUndefined();
+  });
+
+  it('"पिछली शिकायत के बाद … नई घटना" is a new complaint, not a change', async () => {
+    await fileOne('सवेरा फाइनेंस');
+    const { io } = await play(complaintFlow, {}, ['पिछली शिकायत के बाद उजाला फाइनेंस के एजेंट ने कल रात 11 बजे फ़ोन करके गाली दी']);
+    expect(io.lines.some((l) => l.includes(UPDATE_PREFIX))).toBe(false);
   });
 
   it('an ordinary new complaint is not mistaken for an update', async () => {
