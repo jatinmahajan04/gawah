@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { clearStore, loadStore } from '../store';
 import { CALLS, CLEAN_CALL, DECLINED_CALL, DISCLOSURE, PROMISE_AGAIN, callFlow, callRules, callDateTime } from './call';
-import { askFlow, ASK_PROMPT } from './ask';
+import { askFlow, ASK_PROMPT, MENU_LINE } from './ask';
 import { complaintFlow } from './complaint';
 import { TEST_NOW, play, silence } from './testkit';
 
@@ -126,8 +126,24 @@ describe('ask flow', () => {
     expect(runner.getSnapshot().state).toBe('done');
   });
 
-  it('unknown question', async () => {
-    const { io } = await play(askFlow, undefined, ['आज मौसम कैसा है?']);
+  it('unknown question: says it does not have it and offers the common questions by number', async () => {
+    const { io, say } = await play(askFlow, undefined, ['आज मौसम कैसा है?']);
+    expect(io.lines.at(-1)).toBe(MENU_LINE);
+    expect(io.lines.at(-1)).toContain('यह मेरे पास नहीं है।');
+    await say('दो');
+    expect(io.lines.at(-1)).toBe('अभी तक कोई शिकायत दर्ज नहीं हुई।');
+  });
+
+  it('still not understood after the menu twice: plainly says it does not have it', async () => {
+    const { io, say } = await play(askFlow, undefined, ['आज मौसम कैसा है?']);
+    await say('कुछ भी');
+    expect(io.lines.at(-1)).toBe(MENU_LINE);
+    await say('पता नहीं');
     expect(io.lines.at(-1)).toBe('यह मेरे पास नहीं है।');
+  });
+
+  it('"…का क्या स्टेटस है" with the topic misheard still answers the complaint status', async () => {
+    const { answerQuestion } = await import('../store');
+    expect(answerQuestion('गायों का क्या स्टेटस है', { complaints: [], calls: [], promises: [] })).toBe('अभी तक कोई शिकायत दर्ज नहीं हुई।');
   });
 });

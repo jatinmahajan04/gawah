@@ -151,7 +151,7 @@ const COMPLAINT = stems('शिकायत|shikayat|shikaayat|shikayt|shikayate
 const CALL = stems('कॉल|काल|call|फ़ोन|phone|रिकॉर्ड|रिकार्ड|record');
 const RECORD = stems('रिकॉर्ड|रिकार्ड|record');
 const COUNT = stems('कितन|kitn|how|count|संख्या|total|टोटल|number');
-const STATUS = stems('हुआ|हुई|hua|hui|कहाँ|कहां|kahan|स्थिति|status|पहुँच|पहुंच|pahunch|जवाब|jawab');
+const STATUS = stems('हुआ|हुई|hua|hui|कहाँ|कहां|kahan|स्थिति|status|स्टेटस|स्टेट्स|स्टेटस|पहुँच|पहुंच|pahunch|जवाब|jawab');
 const LAST = stems('आखिरी|आखरी|अंतिम|पिछली|पिछला|ताजा|नई|नया|akhiri|aakhiri|akhri|aakhri|last|latest|pichli|pichhli|recent');
 
 const latestBy = <T>(list: T[], at: (x: T) => string): T | undefined =>
@@ -191,6 +191,12 @@ export function answerQuestion(text: string, data: StoreData): string {
   };
   const ws = tokenize(text).map((t) => t.norm);
   const has = (list: string[]) => ws.some((w) => list.some((s) => w.startsWith(s)));
+
+  // "…का क्या स्टेटस है?" with the topic word misheard ("गायों का", "गए तो का"): status means her complaint.
+  if (has(STATUS) && !has(PROMISE) && !has(CALL) && !has(COMPLAINT) && !has(COUNT)) {
+    const latest = latestBy(d.complaints, (c) => c.createdAt);
+    return latest ? complaintStatus(latest) : 'अभी तक कोई शिकायत दर्ज नहीं हुई।';
+  }
 
   if (has(PROMISE)) {
     const confirmed = d.promises.filter((p) => p?.confirmed);
