@@ -87,7 +87,7 @@ describe('call flow', () => {
 
   it('C: rule 3 broken; declining files nothing', async () => {
     const { io, runner, say } = await play(callFlow, { scenario: 'C' }, [silence]);
-    expect(io.lines.at(-1)).toBe('इस कॉल में RBI का एक नियम टूटा: घरवालों को बताने की धमकी। शिकायत भेज दूँ?');
+    expect(io.lines.at(-1)).toBe('दोपहर 2 बजे की इस कॉल में RBI का एक नियम टूटा: घरवालों को बताने की धमकी। शिकायत भेज दूँ?');
     await say('नहीं');
     expect(io.lines.at(-1)).toBe(DECLINED_CALL);
     expect(loadStore().complaints).toHaveLength(0);

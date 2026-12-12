@@ -50,12 +50,16 @@ const RULE_SHORT: Record<number, (dt: ParsedDateTime) => string> = {
 
 const joinHi = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} और ${xs[xs.length - 1]}`);
 
-/** "इस कॉल में RBI के दो नियम टूटे: शाम 6 बजे के बाद फ़ोन और धमकी और बेइज़्ज़ती की बात।" */
+/**
+ * "रात 9:15 बजे की इस कॉल में RBI के दो नियम टूटे: …". The call's own time is said aloud, so she hears that
+ * the hours rule was checked against when the call actually came (no question needed).
+ */
 export function callSummaryHi(rules: RuleResult[], dt: ParsedDateTime): string {
   const broken = brokenRules(rules);
   const what = joinHi(broken.map((r) => RULE_SHORT[r.id](dt)));
   const n = broken.length;
-  return n === 1 ? `इस कॉल में RBI का एक नियम टूटा: ${what}।` : `इस कॉल में RBI के ${numberToHindiWord(n)} नियम टूटे: ${what}।`;
+  const when = dt.hour !== undefined ? `${formatDateTimeHi({ ...dt, date: undefined })} की ` : '';
+  return n === 1 ? `${when}इस कॉल में RBI का एक नियम टूटा: ${what}।` : `${when}इस कॉल में RBI के ${numberToHindiWord(n)} नियम टूटे: ${what}।`;
 }
 
 export type CallOpts = { scenario: Scenario };
