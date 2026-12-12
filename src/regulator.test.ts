@@ -41,3 +41,15 @@ describe('regulator view', () => {
     expect(regulatorStats([saved], [], false).total).toBe(0);
   });
 });
+
+describe('not sent', () => {
+  it('lists saved-only complaints and routed records with the reason, so nothing vanishes', async () => {
+    const { unsentItems } = await import('./regulator');
+    const saved = { ...own(1, 11, []), ref: 'GW-20261212-009', verification: undefined } as Complaint;
+    const rec = { ref: 'GR-20261212-001', createdAt: '2026-12-12T11:00:00.000Z', moduleId: 'pds-ration', text: 'कोटेदार ने अनाज कम दिया', routeHi: '', status: 'सहेजी गई' as const };
+    const u = unsentItems([saved, own(1, 22, [1])], [rec]);
+    expect(u.map((x) => x.ref)).toEqual(['GR-20261212-001', 'GW-20261212-009']);
+    expect(u[0].reason).toContain('reserve');
+    expect(u[1].reason).toContain('No RBI rule broken');
+  });
+});

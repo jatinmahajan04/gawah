@@ -1047,3 +1047,4 @@ button {
 .typebox__label { font-size: 18px; color: var(--ink-2); }
 .typebox__row { display: flex; gap: 8px; }
 .typebox__row .field { flex: 1; min-width: 0; font-size: 20px; }
+.reg td.reg-wrap { white-space: normal; min-width: 220px; }

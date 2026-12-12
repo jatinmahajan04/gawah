@@ -2,7 +2,7 @@
 // Reads the same saved data as the borrower's app and refreshes when a complaint is filed in another tab.
 import { useEffect, useState } from 'react';
 import { loadStore } from '../store';
-import { regulatorStats, type Case } from '../regulator';
+import { regulatorStats, unsentItems, type Case } from '../regulator';
 import { verifyChain } from '../evidence';
 import { RULE_TEXT } from '../rules';
 import type { RuleId } from '../types';
@@ -43,6 +43,8 @@ export default function Regulator() {
   const data = useStore();
   const [sample, setSample] = useState(true);
   const s = regulatorStats(data.complaints, data.records ?? [], sample);
+  const unsent = unsentItems(data.complaints, data.records ?? []);
+  const own = s.cases.filter((k) => !k.sample).length;
   const sent = s.byTier[1] + s.byTier[2];
   const maxRule = Math.max(1, ...Object.values(s.byRule));
   return (
@@ -54,6 +56,10 @@ export default function Regulator() {
             Filed by borrowers by voice through Gawah, verified before sending. Lenders are not told who complained.
           </p>
         </div>
+        <p className="reg-muted" data-testid="reg-source">
+          Showing complaints saved in this browser at <b>{window.location.host}</b>: {own} sent, {unsent.length} not sent. A complaint filed
+          at a different address (the live site, localhost:5173 or Docker on :3000) appears only there.
+        </p>
         <label className="reg-toggle">
           <input type="checkbox" id="reg-sample" checked={sample} onChange={(e) => setSample(e.target.checked)} /> Include sample
           cases from other borrowers
@@ -133,6 +139,27 @@ export default function Regulator() {
             </tbody>
           </table>
         </div>
+        {unsent.length > 0 && (
+          <>
+            <h2>Not sent to the regulator</h2>
+            <div className="reg-scroll">
+              <table data-testid="reg-unsent">
+                <thead>
+                  <tr><th>Ref</th><th>What</th><th>Why not sent</th></tr>
+                </thead>
+                <tbody>
+                  {unsent.map((u) => (
+                    <tr key={u.ref}>
+                      <td>{u.ref}</td>
+                      <td className="reg-wrap">{u.what}</td>
+                      <td className="reg-wrap">{u.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
         <p className="reg-muted">Sample cases use placeholder lender names and are not real. Identity and credit-bureau checks are simulated in this prototype.</p>
       </section>
     </main>

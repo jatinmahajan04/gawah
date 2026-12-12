@@ -20,6 +20,9 @@ export type Case = {
 export type LenderRow = { lender: string; cases: number; threats: number; family: number; night: number; gradeA: number };
 export type Alert = { lender: string; text: string };
 
+/** Saved on her phone but not sent to the regulator, with the reason, so nothing seems to vanish. */
+export type Unsent = { ref: string; createdAt: string; what: string; reason: string };
+
 export type Stats = {
   total: number;
   byTier: Record<1 | 2 | 3, number>;
@@ -112,4 +115,29 @@ export function regulatorStats(complaints: Complaint[], records: RoutedRecord[] 
     otherModules: records.length,
     cases,
   };
+}
+
+const MODULE_NAME: Record<string, string> = { 'pds-ration': 'Ration shop', general: 'Other public grievance' };
+
+export function unsentItems(complaints: Complaint[], records: RoutedRecord[] = []): Unsent[] {
+  const out: Unsent[] = [];
+  for (const c of complaints) {
+    if (c.verification) continue;
+    const noRule = brokenRules(c.rules ?? []).length === 0;
+    out.push({
+      ref: c.ref,
+      createdAt: c.createdAt,
+      what: `Loan recovery: ${c.slots?.lender || 'lender not stated'}`,
+      reason: noRule ? 'No RBI rule broken: saved as a record on her phone only' : 'Filed before verification was added: not sent',
+    });
+  }
+  for (const r of records) {
+    out.push({
+      ref: r.ref,
+      createdAt: r.createdAt,
+      what: `${MODULE_NAME[r.moduleId] ?? r.moduleId}: "${r.text}"`,
+      reason: r.moduleId === 'general' ? 'Not an RBI matter: would go to CPGRAMS or the state portal' : 'Module in reserve: saved, not yet filed',
+    });
+  }
+  return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
