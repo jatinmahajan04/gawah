@@ -1193,3 +1193,12 @@ button {
 .reg [data-testid='reg-cases'] td:nth-child(2) { white-space: nowrap; }
 /* Once Gawah has finished saying it, the letter gets the whole screen. */
 .screen--letter .caption:not(.caption--speaking) { display: none; }
+
+/* Engine review on the regulator screen. */
+.learn-list { list-style: none; margin: 8px 0; padding: 0; }
+.learn-item { border-top: 1px solid var(--line); padding: 12px 0; }
+.learn-words { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.learn-word { font: inherit; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.learn-word[aria-pressed='true'] { background: var(--accent); color: var(--on-dark); border-color: var(--accent); }
+.learn-learned { display: flex; gap: 12px; align-items: center; margin: 8px 0; }
+.learn-error { color: var(--red); margin: 8px 0 0; }

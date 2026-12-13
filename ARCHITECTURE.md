@@ -64,6 +64,8 @@ A quote from the LLM is used only if her words back it. Recorded calls and live 
 
 **Learning loop.** Each doubtful threat sentence, and each answer, correction or topic the rules could not read, is logged in this browser (`src/cases.ts`): the judged words with the lender's name and numbers removed (other names may remain), what the rules and the LLM said, and her answer as the label. Nothing is sent or changed automatically. A person downloads the log from Settings, adds reviewed sentences to `src/threat.test.ts` and phrases to the lists, and ships only if every test passes.
 
+**Engine review** (`src/components/LearningReview.tsx`, `src/review.ts`, `src/learned.ts`). On the regulator screen a person picks the words in a sentence she confirmed as a threat. The phrase is accepted only if it has two or more words and flags none of the innocent sentences in `SAFE_SENTENCES`; it then counts as a strong phrase in this browser. It can be removed. Recorded calls do not use learned phrases.
+
 **What this is not.** There is no model of our own, no training and no attention mechanism in this code. Understanding is phrase matching, a 3-word negation window, edit distance and a state machine. Attention exists only inside the bought models (speech-to-text and the LLM).
 
 ## 2. Which model

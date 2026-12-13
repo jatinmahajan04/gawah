@@ -3,6 +3,7 @@ import type { LoanType, ParsedDateTime, RequiredSlot, Slots } from '../types';
 import { normalizeHi, parseNumberAt, tokenize } from './numbers';
 import { isDateTimeWord, parseDateTime } from './datetime';
 import { parseYesNo } from './yesno';
+import { loadLearned } from '../learned';
 
 export const QUESTIONS: Record<RequiredSlot, string> = {
   lender: 'किस कंपनी से लोन लिया है?',
@@ -143,11 +144,16 @@ const OR_ELSE = new RegExp(
   ),
 );
 
+/** The phrase occurs in the text and is not negated. */
+export function hasPhrase(text: string, phrase: string): boolean {
+  return threatIn(text, toPhrases(phrase)) !== null;
+}
+
 export type ThreatScan = { level: 'strong' | 'weak' | 'none'; clause: string | null };
 
 /** How sure the rules are: a strong phrase (or a weak word with "or else") is a threat; a weak word alone is not. */
 export function scanThreat(text: string): ThreatScan {
-  const strong = threatIn(text, STRONG_PHRASES);
+  const strong = threatIn(text, STRONG_PHRASES) ?? threatIn(text, toPhrases(loadLearned().join('|')));
   if (strong) return { level: 'strong', clause: strong };
   let weak: string | null = null;
   for (const sentence of String(text ?? '').split(/[।॥!?\n]+|\.(?!\d)/)) {

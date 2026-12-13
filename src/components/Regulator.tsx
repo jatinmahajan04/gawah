@@ -5,6 +5,7 @@ import { loadStore } from '../store';
 import { checkSeal, receiptCode, receiptsFor, type SealCheck } from '../receipts';
 import { regulatorStats, unsentItems, type Case } from '../regulator';
 import { RULE_TEXT } from '../rules';
+import LearningReview from './LearningReview';
 import type { RuleId } from '../types';
 
 const RULE_SHORT: Record<RuleId, string> = { 1: 'Outside 9 am to 6 pm', 2: 'Threats or abuse', 3: 'Family contacted', 4: 'Repeated calls' };
@@ -255,6 +256,8 @@ export default function Regulator() {
         )}
         <p className="reg-muted">Sample cases use placeholder lender names and are not real. Identity and credit-bureau checks are simulated in this prototype.</p>
       </section>
+
+      <LearningReview />
     </div>
   );
 }

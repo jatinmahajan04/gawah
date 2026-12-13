@@ -5,6 +5,7 @@ import { formatDateTimeHi, HI_MONTHS as HI_MONTH_NAMES, parseDateTime, ymd } fro
 import { statusLabel } from './amend';
 import { clearReceipts, issueReceipt } from './receipts';
 import { clearCases } from './cases';
+import { clearLearned } from './learned';
 import { normalizeHi, numberToHindiWord, tokenize } from './parse/numbers';
 import { formatPromiseHi } from './parse/slots';
 
@@ -147,6 +148,7 @@ export function clearStore(): void {
   memory = null;
   clearReceipts();
   clearCases();
+  clearLearned();
 }
 
 // ---------- पूछिए ----------
