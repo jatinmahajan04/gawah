@@ -59,3 +59,10 @@ describe('rule 2 pipeline', () => {
     expect(rule2()?.status).not.toBe('fail');
   });
 });
+
+describe('other sentences the rules cannot read are captured too', () => {
+  it('an answer with no time in it is logged as a miss', async () => {
+    await play(complaintFlow, {}, ['सवेरा फाइनेंस के एजेंट ने फ़ोन करके कहा कि जान से मार देंगे', 'हाँ', 'वो तो मालूम है न आपको']);
+    expect(loadCases()).toContainEqual(expect.objectContaining({ rules: 'miss', field: 'datetime', ai: 'failed' }));
+  });
+});

@@ -5,7 +5,11 @@ export type Case = {
   at: string;
   /** The judged words only, with the lender's name and numbers removed. Other names may remain. */
   said: string;
-  rules: 'weak' | 'none';
+  /** weak / none: the threat check. miss: a sentence the rules could not read. */
+  rules: 'weak' | 'none' | 'miss';
+  /** For a miss: what was being asked (lender, datetime, correction...). */
+  field?: string;
+  /** The AI's threat opinion; for a miss, 'filled' or 'failed'. */
   ai: string;
   /** Her own answer, the label. null: she was not asked. */
   her: 'yes' | 'no' | 'unsure' | null;

@@ -253,6 +253,7 @@ async function fillGaps(d: ComplaintData, text: string, fx: Effects): Promise<vo
       used.push('familyContacted');
     }
     logAssist(d, fx, used);
+    if (used.length) logCase({ said: text, rules: 'miss', field: used.join(','), ai: 'filled', her: null }, s.lender);
   } catch {
     /* rules stand */
   }
@@ -325,6 +326,7 @@ function skipOrReask(d: ComplaintData, key: RequiredSlot | 'period', id: string)
 
 async function nonAnswer(d: ComplaintData, key: RequiredSlot, id: string, fx?: Effects, text = ''): Promise<Step> {
   const tries = (d.tries[key] = (d.tries[key] ?? 0) + 1);
+  const miss = (ai: 'filled' | 'failed') => text && logCase({ said: text, rules: 'miss', field: key, ai, her: null }, d.slots.lender);
   if (tries >= LLM_AFTER_TRIES && fx?.llmExtract && text) {
     try {
       // Her whole story plus this answer, so "वही जो पहले बताया" can be read too; only this field is used.
@@ -332,12 +334,14 @@ async function nonAnswer(d: ComplaintData, key: RequiredSlot, id: string, fx?: E
       const got = guardSlots(await fx.llmExtract(context), context, now(fx));
       if (applyAnswer(d, key, got)) {
         logAssist(d, fx, [key]);
+        miss('filled');
         return nextStep(d);
       }
     } catch {
       /* rules stand */
     }
   }
+  miss('failed');
   if (tries >= (SKIP_AFTER[key] ?? SKIP_TRIES)) {
     d.skipped[key] = true;
     return nextStep(d);
@@ -595,6 +599,7 @@ async function describeNew(d: ComplaintData, input: Input, fx: Effects): Promise
     return { to: 'greeting', prefix: VAGUE_PREFIX };
   }
   if (r.kind === 'unknown') {
+    logCase({ said: input.text, rules: 'miss', field: 'topic', ai: 'failed', her: null });
     d.pending = input.text;
     return { to: 'whichTopic' };
   }
@@ -956,12 +961,14 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
               if (used.length) {
                 logHer(d, fx, 'answer', input.text);
                 logAssist(d, fx, used);
+                logCase({ said: input.text, rules: 'miss', field: 'correction', ai: 'filled', her: null }, d.slots.lender);
                 return { to: 'readBack' };
               }
             } catch {
               /* rules stand */
             }
           }
+          logCase({ said: input.text, rules: 'miss', field: 'correction', ai: 'failed', her: null }, d.slots.lender);
           d.editTries++;
           return d.editTries >= 3 ? { to: 'confirm' } : { to: 'editWhich', prefix: NOT_UNDERSTOOD };
         }

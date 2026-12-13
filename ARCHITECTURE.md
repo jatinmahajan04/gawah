@@ -62,7 +62,7 @@ her words
 
 A quote from the LLM is used only if her words back it. Recorded calls and live witness mode keep the simpler rule (any listed phrase in the agent's own speech counts).
 
-**Learning loop.** Each doubtful sentence is logged in this browser (`src/cases.ts`): the judged words with the lender's name and numbers removed (other names may remain), what the rules and the LLM said, and her answer as the label. Nothing is sent or changed automatically. A person downloads the log from Settings, adds reviewed sentences to `src/threat.test.ts` and phrases to the lists, and ships only if every test passes.
+**Learning loop.** Each doubtful threat sentence, and each answer, correction or topic the rules could not read, is logged in this browser (`src/cases.ts`): the judged words with the lender's name and numbers removed (other names may remain), what the rules and the LLM said, and her answer as the label. Nothing is sent or changed automatically. A person downloads the log from Settings, adds reviewed sentences to `src/threat.test.ts` and phrases to the lists, and ships only if every test passes.
 
 **What this is not.** There is no model of our own, no training and no attention mechanism in this code. Understanding is phrase matching, a 3-word negation window, edit distance and a state machine. Attention exists only inside the bought models (speech-to-text and the LLM).
 
