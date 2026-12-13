@@ -83,7 +83,11 @@ export type RuleInput = {
   loanType?: LoanType;
   /** Full raw text (all her utterances, or the call transcript) for keyword scanning. */
   transcript: string;
+  /** Rule 2 already judged (rules + her own answer). Missing: any threat phrase counts, as on a recorded call. */
+  threat?: ThreatVerdict;
 };
+
+export type ThreatVerdict = { verdict: 'yes' | 'no' | 'unsure'; quote?: string };
 
 /** A promise the borrower made on a call, e.g. 2000 by the next 5th. */
 export type PromiseRecord = {

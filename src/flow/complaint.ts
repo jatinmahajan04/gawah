@@ -1,6 +1,6 @@
 // The spoken complaint flow as an explicit state table. React-free.
-import type { Alternative, AmendKind, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots } from '../types';
-import { QUESTIONS, wantsToStop, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow } from '../parse/slots';
+import type { Alternative, AmendKind, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots, ThreatVerdict } from '../types';
+import { QUESTIONS, wantsToStop, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow, scanThreat } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
@@ -14,6 +14,7 @@ import { tokenize } from '../parse/numbers';
 import { amendReadBack } from './ask';
 import { filedLine, verify } from '../verify';
 import { buildChain, ruleTags, sealOf, type EvidenceDraft } from '../evidence';
+import { logCase } from '../cases';
 import { moduleById, type ModuleDef } from '../modules/registry';
 import { routeComplaint, routeTopicAnswer } from '../modules/router';
 import type { Effects, FlowDef, Input, StateDef, Step } from './types';
@@ -76,6 +77,8 @@ export function routedLine(m: ModuleDef, ref: string): string {
 export type ComplaintOpts = { greet?: boolean };
 
 export type ComplaintData = {
+  /** Rule 2's judgement, keyed by the text it judged, so a correction judges again. */
+  threat?: { text: string; tries?: number; ask?: { quote: string; rules: 'weak' | 'none'; ai: string }; verdict?: ThreatVerdict };
   greet: boolean;
   slots: Slots;
   lenderConfirmed: boolean;
@@ -628,6 +631,49 @@ async function describeLoan(d: ComplaintData, input: Input, fx: Effects): Promis
   return nextStep(d);
 }
 
+// ---------- rule 2: is it a threat? ----------
+
+export const THREAT_QUESTION = (quote: string) => `आपने बताया: "${quote}"। क्या एजेंट ने आपको धमकी दी थी?`;
+
+/**
+ * The threat pipeline, run just before the read-back. A strong phrase decides by itself. Otherwise the LLM
+ * (if a key is set) says whether it is worth asking her; only her "हाँ" can then record a threat. Without
+ * the LLM, a weak word is asked and a sentence with no listed word is left alone.
+ */
+async function judgeThreat(d: ComplaintData, fx: Effects): Promise<'ask' | 'done'> {
+  const text = [d.slots.agentSaid, transcriptOf(d)].filter(Boolean).join('\n');
+  if (d.threat?.text === text) return d.threat.verdict ? 'done' : 'ask';
+  const scan = scanThreat(text);
+  if (scan.level === 'strong') {
+    d.threat = { text, verdict: { verdict: 'yes', quote: scan.clause! } };
+    return 'done';
+  }
+  let ai: Awaited<ReturnType<NonNullable<Effects['llmThreat']>>> = null;
+  try {
+    ai = (await fx.llmThreat?.(storyOf(d) || text)) ?? null;
+  } catch {
+    /* rules stand */
+  }
+  const backed = ai?.quote && saidBy(ai.quote, text, 0.8) ? ai.quote : undefined;
+  if (ai) logAssist(d, fx, ['धमकी की जाँच']);
+  const doubtful = ai ? ai.threat !== 'no' : scan.level === 'weak';
+  const quote = backed ?? scan.clause ?? d.slots.agentSaid;
+  if (!doubtful || !quote) {
+    d.threat = { text, verdict: { verdict: 'no' } };
+    if (scan.level === 'weak') logCase({ said: scan.clause!, rules: 'weak', ai: ai?.threat ?? 'off', her: null }, d.slots.lender);
+    return 'done';
+  }
+  d.threat = { text, ask: { quote, rules: scan.level, ai: ai?.threat ?? 'off' } };
+  return 'ask';
+}
+
+function answerThreat(d: ComplaintData, verdict: 'yes' | 'no' | 'unsure'): Step {
+  const t = d.threat!;
+  logCase({ said: t.ask!.quote, rules: t.ask!.rules, ai: t.ask!.ai, her: verdict }, d.slots.lender);
+  t.verdict = { verdict, quote: t.ask!.quote };
+  return { to: 'readBack' };
+}
+
 export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
   name: 'complaint',
   initial: 'greeting',
@@ -837,13 +883,35 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
     readBack: {
       say: () => null,
       expect: 'none',
-      onInput: (d) => {
-        d.rules = checkRules({ ...d.slots, transcript: transcriptOf(d) });
+      onInput: async (d, _input, fx) => {
+        if ((await judgeThreat(d, fx)) === 'ask') return { to: 'askThreat' };
+        d.rules = checkRules({ ...d.slots, transcript: transcriptOf(d), threat: d.threat!.verdict });
         return { to: 'confirm' };
       },
       onUnclear: retry,
       onSilence: 'repeat',
       onNo: null,
+    },
+
+    askThreat: {
+      say: (d) => THREAT_QUESTION(d.threat!.ask!.quote),
+      expect: 'yesno',
+      onInput: (d, input, fx) => {
+        logHer(d, fx, 'answer', `${input.text || 'हाँ'} (धमकी के सवाल पर)`);
+        return answerThreat(d, 'yes');
+      },
+      onNo: (d, input, fx) => {
+        logHer(d, fx, 'answer', `${input.text || 'नहीं'} (धमकी के सवाल पर)`);
+        return answerThreat(d, 'no');
+      },
+      // "पता नहीं" twice: record rule 2 as unsure and move on.
+      onUnclear: (d, input) => {
+        if (!input) return 'retry';
+        const t = d.threat!;
+        t.tries = (t.tries ?? 0) + 1;
+        return t.tries >= SKIP_TRIES ? answerThreat(d, 'unsure') : reask('askThreat', YESNO_HINT);
+      },
+      onSilence: 'repeat',
     },
 
     confirm: {

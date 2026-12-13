@@ -168,6 +168,7 @@ The rules engine is the primary system and the app works fully without any key. 
 2. **Gaps after her story:** one read of her whole story for fields the rules missed, instead of asking field by field.
 3. **Corrections at the read-back:** when she says what is wrong and the rules cannot place it, one read of her story, the draft and her correction.
 4. **A field answer** the rules could not read on the first try, with her story for context.
+5. **Is this a threat?** When no strong phrase matched: the LLM only decides whether to ask her. A threat is recorded by a strong phrase or her own "हाँ", never by the LLM alone. Doubtful sentences are logged in the browser for a person to review (see ARCHITECTURE.md, 1b).
 
 Guardrails: the LLM never decides whether a rule is broken, the tier, consent, filing or the seal. Its output is kept only where her own words back it (a company or the agent's words must have been said, a time needs a number she said, no future dates), a complaint number must be one of hers, and it can mark a change as more serious but never less. Everything it reads is read back to her and only her "हाँ" makes it real; the sealed evidence notes "AI सहायता से समझा" and the regulator sees "AI-assisted reading, confirmed by her". On any error, no key, or after a 4 second timeout, the rules stand.
 

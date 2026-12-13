@@ -62,8 +62,15 @@ export function checkRules(input: RuleInput): RuleResult[] {
   }
 
   // 2. Threats / abuse / humiliation.
-  const threat = findThreat(agentSaid) ?? findThreat(transcript);
-  const r2 = threat ? result(2, 'fail', threat) : result(2, 'pass');
+  const judged = input?.threat;
+  const threat = judged ? undefined : (findThreat(agentSaid) ?? findThreat(transcript));
+  const r2 = judged
+    ? judged.verdict === 'yes'
+      ? result(2, 'fail', judged.quote ?? '')
+      : result(2, judged.verdict === 'no' ? 'pass' : 'unsure')
+    : threat
+      ? result(2, 'fail', threat)
+      : result(2, 'pass');
 
   // 3. Family / neighbours contacted or threatened to be told.
   let r3: RuleResult;

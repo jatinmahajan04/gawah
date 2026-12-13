@@ -34,19 +34,26 @@ function findPhrase(ws: string[], p: string[]): number {
   return -1;
 }
 
-export const THREAT_PHRASES: Phrase[] = toPhrases(
-  [
-    'बेइज़्ज़ती|बेइज्जती|बेइजती|बेज्जती|बेइज़्ज़त|बेइज्जत|beizzati|beizzati|beijjati|bejjati|bezzati|beizzat|insult|सबके सामने|sabke saamne|sabke samne',
-    'इज़्ज़त|इज्जत|izzat|ijjat',
-    'धमकी|धमकियां|धमकाया|धमकाने|धमका|dhamki|dhamkiyan|dhamkaya|threat|threatened|threatening',
-    'उठा लेंगे|उठा ले जाएंगे|उठा ले जायेंगे|उठवा लेंगे|utha lenge|utha le jayenge|uthwa lenge',
-    'पुलिस|police|जेल|jail',
-    'गाली|गालियां|गालियाँ|गाली गलौज|gaali|gaaliyan|galiyan|gali di|gali de|gali diya|abuse|abused|abusive',
-    'मारेंगे|मार देंगे|मार डालेंगे|मारूंगा|मार दूंगा|मार डालूंगा|मारेगा|मारेगी|पीटेंगे|पीटूंगा|पिटाई|जान से मार|हाथ पैर तोड़|हड्डी तोड़|हाथ उठा|marenge|maarenge|maar denge|mar denge|maar dalenge|marunga|maarunga|maar dunga|pitai|peetenge|kill|beat|hit you',
-    'घर आएंगे|घर आयेंगे|घर आ जाएंगे|घर आ जायेंगे|घर आकर|घर पर आकर|घर पे आकर|घर आके|घर आ के|ghar aayenge|ghar aaenge|ghar ayenge|ghar aa jayenge|ghar aakar|ghar akar|ghar aake|ghar pe aake|ghar par aakar',
-    'देख लेंगे|देख लूंगा|dekh lenge|dekh lunga|बर्बाद|barbad|तोड़ देंगे|tod denge|चोर|chor',
-  ].join('|'),
-);
+// Strong phrases can only mean a threat or abuse. Weak words can be innocent ("मैं पुलिस के पास गई थी",
+// "घर आकर प्यार से बात की"), so on their own they never record a threat: see scanThreat.
+const STRONG_THREATS = [
+  'धमकी|धमकियां|धमकाया|धमकाने|धमका|dhamki|dhamkiyan|dhamkaya|threat|threatened|threatening',
+  'बेइज़्ज़ती|बेइज्जती|बेइजती|बेज्जती|beizzati|beizzati|beijjati|bejjati|bezzati|insult',
+  'उठा लेंगे|उठा ले जाएंगे|उठा ले जायेंगे|उठवा लेंगे|utha lenge|utha le jayenge|uthwa lenge',
+  'गाली|गालियां|गालियाँ|गाली गलौज|gaali|gaaliyan|galiyan|gali di|gali de|gali diya|abuse|abused|abusive',
+  'मारेंगे|मार देंगे|मार डालेंगे|मारूंगा|मार दूंगा|मार डालूंगा|मारेगा|मारेगी|पीटेंगे|पीटूंगा|पिटाई|जान से मार|हाथ पैर तोड़|हड्डी तोड़|हाथ उठा|marenge|maarenge|maar denge|mar denge|maar dalenge|marunga|maarunga|maar dunga|pitai|peetenge|kill|beat|hit you',
+  'बर्बाद|barbad|तोड़ देंगे|tod denge',
+];
+const WEAK_THREATS = [
+  'पुलिस|police|जेल|jail',
+  'घर आएंगे|घर आयेंगे|घर आ जाएंगे|घर आ जायेंगे|घर आकर|घर पर आकर|घर पे आकर|घर आके|घर आ के|ghar aayenge|ghar aaenge|ghar ayenge|ghar aa jayenge|ghar aakar|ghar akar|ghar aake|ghar pe aake|ghar par aakar',
+  'सबके सामने|sabke saamne|sabke samne',
+  'बेइज़्ज़त|बेइज्जत|beizzat|इज़्ज़त|इज्जत|izzat|ijjat',
+  'देख लेंगे|देख लूंगा|dekh lenge|dekh lunga|चोर|chor',
+];
+const STRONG_PHRASES = toPhrases(STRONG_THREATS.join('|'));
+const WEAK_PHRASES = toPhrases(WEAK_THREATS.join('|'));
+export const THREAT_PHRASES: Phrase[] = [...STRONG_PHRASES, ...WEAK_PHRASES];
 
 const FAMILY: [string, string][] = [
   ['भाई|भाइयों|bhai|brother', 'भाई'],
@@ -110,17 +117,46 @@ function negatedAt(ws: string[], end: number): boolean {
   return false;
 }
 
-/** The clause with a threat / abuse word that is not negated, or null. */
-export function findThreat(text: string): string | null {
+/** The first clause with one of these phrases, not negated, or null. */
+function threatIn(text: string, phrases: Phrase[]): string | null {
   for (const clause of splitClauses(text)) {
     const ws = tokenize(clause).map((t) => t.norm);
-    for (const p of THREAT_PHRASES) {
+    for (const p of phrases) {
       for (let i = 0; i + p.words.length <= ws.length; i++) {
         if (p.words.length && p.words.every((w, k) => ws[i + k] === w) && !negatedAt(ws, i + p.words.length)) return clause;
       }
     }
   }
   return null;
+}
+
+/** The clause with a threat / abuse word of either strength that is not negated, or null. */
+export function findThreat(text: string): string | null {
+  return threatIn(text, THREAT_PHRASES);
+}
+
+// "पैसे दो नहीं तो…", "वरना…", "किस्त नहीं दी तो…": the condition that turns a weak word into a threat.
+const OR_ELSE = new RegExp(
+  normalizeHi(
+    '(?:नहीं|नही)\\s+तो|वरना|nahi\\s+to|varna|warna|' +
+      '(?:नहीं|नही|nahi)\\s+(?:दिए|दिये|दिया|दी|दोगे|दोगी|भरी|भरा|भरे|भरोगे|भरोगी|चुकाया|चुकाई|चुकाए|लौटाया|लौटाए|diye|diya|di|doge|bhari|bhara|bharoge)\\s+(?:तो|to)',
+  ),
+);
+
+export type ThreatScan = { level: 'strong' | 'weak' | 'none'; clause: string | null };
+
+/** How sure the rules are: a strong phrase (or a weak word with "or else") is a threat; a weak word alone is not. */
+export function scanThreat(text: string): ThreatScan {
+  const strong = threatIn(text, STRONG_PHRASES);
+  if (strong) return { level: 'strong', clause: strong };
+  let weak: string | null = null;
+  for (const sentence of String(text ?? '').split(/[।॥!?\n]+|\.(?!\d)/)) {
+    const hit = threatIn(sentence, WEAK_PHRASES);
+    if (!hit) continue;
+    if (OR_ELSE.test(normalizeHi(sentence))) return { level: 'strong', clause: sentence.trim() };
+    weak ??= hit;
+  }
+  return weak ? { level: 'weak', clause: weak } : { level: 'none', clause: null };
 }
 
 // "भाई साहब, पैसे दो" / "बहन जी" address the listener; "मेरे भाई साहब को" is still family.

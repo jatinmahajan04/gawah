@@ -1,7 +1,7 @@
 // Types shared by the flow state machines and the runner. React-free.
 import type { Alternative, CallLine, Complaint, ListenResult, RuleResult, Slots } from '../types';
 import type { PeriodAnswer } from '../parse/datetime';
-import type { ComplaintBrief, IntentResult } from '../llm';
+import type { ComplaintBrief, IntentResult, ThreatOpinion } from '../llm';
 
 export type Voice = 'gawah' | 'lender';
 export type FlowName = 'complaint' | 'call' | 'ask';
@@ -35,6 +35,8 @@ export type Effects = {
   llmIntent?: (text: string, list: ComplaintBrief[]) => Promise<IntentResult | null>;
   /** Optional LLM: the fields her read-back correction changes ({} on any problem). */
   llmCorrect?: (story: string, draft: Partial<Slots>, correction: string) => Promise<Partial<Slots>>;
+  /** Optional LLM: is what she described a threat? (null on any problem or no key). */
+  llmThreat?: (text: string) => Promise<ThreatOpinion | null>;
   /** Live witness mode: record a real call (continuous speech + audio). Missing = not supported here. */
   recordCall?: (onLine: (text: string) => void) => Promise<WitnessResult>;
 };
@@ -103,6 +105,7 @@ export type FlowIO = {
   llmExtract?: (text: string) => Promise<Partial<Slots>>;
   llmIntent?: Effects['llmIntent'];
   llmCorrect?: Effects['llmCorrect'];
+  llmThreat?: Effects['llmThreat'];
   /** Start recording a live call; stop() ends it and done resolves with what was captured. */
   recordCall?: (onLine: (text: string) => void) => { done: Promise<WitnessResult>; stop(): void };
 };

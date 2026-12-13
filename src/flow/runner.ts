@@ -164,6 +164,7 @@ export class Runner {
       llmExtract: this.io.llmExtract,
       llmIntent: this.io.llmIntent,
       llmCorrect: this.io.llmCorrect,
+      llmThreat: this.io.llmThreat,
       ...(this.io.recordCall
         ? {
             recordCall: (onLine: (text: string) => void) => {

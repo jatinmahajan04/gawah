@@ -5,7 +5,7 @@ import { cancelSarvam, listenWithSarvam, speakWithSarvam } from './speech/sarvam
 import { loadStore } from './store';
 import { activeLang } from './language';
 import { DEMO_LENDER } from './flow/call';
-import { classifyIntentLLM, correctDraftLLM, extractSlotsLLM, getLlmConfig } from './llm';
+import { classifyIntentLLM, correctDraftLLM, extractSlotsLLM, getLlmConfig, judgeThreatLLM } from './llm';
 import { isWitnessSupported, recordCall } from './speech/witness';
 
 export const debugMode = isDebugMode();
@@ -26,5 +26,6 @@ export const runner = new Runner({
   llmIntent: (text, list) => (getLlmConfig() ? classifyIntentLLM(text, list, { now: new Date() }) : Promise.resolve(null)),
   llmCorrect: (story, draft, correction) =>
     getLlmConfig() ? correctDraftLLM(story, draft, correction, { now: new Date() }) : Promise.resolve({}),
+  llmThreat: (text) => (getLlmConfig() ? judgeThreatLLM(text, { now: new Date() }) : Promise.resolve(null)),
   ...(isWitnessSupported() ? { recordCall } : {}),
 });

@@ -214,3 +214,28 @@ export async function correctDraftLLM(story: string, draft: Partial<Slots>, corr
   const raw = await chat(correctionPrompt(story, draft, correction, opts.now), opts);
   return raw ? parseLlmSlots(raw) : {};
 }
+
+// ---------- fallback 4: is this a threat? (only when the phrase rules are not sure) ----------
+
+export type ThreatOpinion = { threat: 'yes' | 'no' | 'unsure'; quote?: string };
+
+function threatPrompt(text: string): string {
+  return [
+    'A borrower in India described, in Hindi or Hinglish, what a loan recovery agent did.',
+    'Did the AGENT threaten, abuse, intimidate or publicly humiliate the borrower or their family, directly or by implication?',
+    'Not a threat: the borrower going to the police, a polite visit or reminder, or the borrower saying no threat was made.',
+    'Output ONLY JSON: {"threat": "yes" | "no" | "unsure", "quote": "<the exact words from the text that show it>"}',
+    '',
+    `Text: """${text.slice(0, 1500)}"""`,
+  ].join('\n');
+}
+
+/** null on no key, error, timeout or an unreadable answer. */
+export async function judgeThreatLLM(text: string, opts: LlmOpts): Promise<ThreatOpinion | null> {
+  if (!text.trim()) return null;
+  const o = jsonIn(await chat(threatPrompt(text), opts, 120));
+  const threat = o?.threat;
+  if (threat !== 'yes' && threat !== 'no' && threat !== 'unsure') return null;
+  const quote = str(o?.quote);
+  return quote ? { threat, quote } : { threat };
+}

@@ -1,4 +1,5 @@
 // Screen bodies: letter, complaints list, recorded calls, settings, debug box, start overlay.
+import { loadCases } from '../cases';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Drawer } from '@lucasmarkes/hairline/react';
@@ -269,6 +270,29 @@ export function CallScreen({ call, active, onBack, onStop }: { call: CallView; a
 // ---------- settings ----------
 
 /** One Sarvam key turns on Indian-language listening, speaking and the optional understanding help. */
+/** The sentences the rules were unsure about, for a person to review. */
+function LearningCases() {
+  const cases = loadCases();
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(cases, null, 2)], { type: 'application/json' }));
+    a.download = 'gawah-unsure-cases.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <section className="panel">
+      <h2 className="section-title">सीखने के मामले</h2>
+      <p className="panel__hint">
+        जिन बातों पर नियम पक्के नहीं थे: {cases.length}। ये सिर्फ़ इसी फ़ोन में रहती हैं। कोई इंसान इन्हें पढ़कर ही नियम बदलता है।
+      </p>
+      <button type="button" className="big-btn big-btn--ghost" data-testid="cases-download" disabled={!cases.length} onClick={download}>
+        डाउनलोड करें
+      </button>
+    </section>
+  );
+}
+
 function SarvamSettings() {
   const [key, setKey] = useState(getSarvamKey);
   const [on, setOn] = useState(() => Boolean(getSarvamKey()));
@@ -373,6 +397,7 @@ export function SettingsScreen({ onReset }: { onReset: () => void }) {
   return (
     <div className="settings">
       <SarvamSettings />
+      <LearningCases />
       <section className="panel">
         <h2 className="section-title">AI मदद (वैकल्पिक)</h2>
         <p className="panel__hint">

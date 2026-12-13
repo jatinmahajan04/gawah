@@ -1,6 +1,6 @@
 # Gawah architecture: the engine as built
 
-How a spoken complaint becomes a verified, sealed complaint at the regulator. This describes the code in this repository as it is today (12 December 2026). Everything runs in the browser; there is no backend.
+How a spoken complaint becomes a verified, sealed complaint at the regulator. This describes the code in this repository as it is today (13 December 2026). Everything runs in the browser; there is no backend.
 
 **In one line:** speech in → rules engine (understanding, RBI rules, verification, sealing) → regulator. An LLM is optional and is used only as a fallback to *understand* messy speech. It never decides anything.
 
@@ -44,11 +44,33 @@ Other flows that reuse the same stages:
 | Ask (पूछिए): answers from saved data; finds a complaint by company, order or date | `src/flow/ask.ts`, `src/store.ts` | Code |
 | Changes after filing: appended and sealed, never edited; softening or withdrawal raises a pressure alert | `src/amend.ts`, `src/flow/ask.ts` | Code |
 
+## 1b. The threat pipeline and the learning loop
+
+Rule 2 (no threats or abuse) is judged just before the read-back (`src/flow/complaint.ts`, `judgeThreat`).
+
+```
+her words
+  -> scanThreat (src/parse/slots.ts)
+       strong phrase, or weak word + "or else"  ->  threat (code decides, no AI call)
+       weak word only, or no listed word        ->  LLM opinion, if a key is set
+            LLM says no                         ->  no threat
+            LLM says yes / unsure               ->  ask HER: "क्या एजेंट ने आपको धमकी दी थी?"
+            no LLM: weak word                   ->  ask HER
+            no LLM: no listed word              ->  no threat
+  -> only a strong phrase or her "हाँ" records a threat; the LLM alone never does
+```
+
+A quote from the LLM is used only if her words back it. Recorded calls and live witness mode keep the simpler rule (any listed phrase in the agent's own speech counts).
+
+**Learning loop.** Each doubtful sentence is logged in this browser (`src/cases.ts`): the judged words with the lender's name and numbers removed (other names may remain), what the rules and the LLM said, and her answer as the label. Nothing is sent or changed automatically. A person downloads the log from Settings, adds reviewed sentences to `src/threat.test.ts` and phrases to the lists, and ships only if every test passes.
+
+**What this is not.** There is no model of our own, no training and no attention mechanism in this code. Understanding is phrase matching, a 3-word negation window, edit distance and a state machine. Attention exists only inside the bought models (speech-to-text and the LLM).
+
 ## 2. Which model
 
-**No model is built in, and none is configured by default.** The LLM client in `src/llm.ts` talks to any OpenAI-compatible `chat/completions` endpoint. The user enters three values in Settings: endpoint URL (must be `https://`), model name, and API key. Whatever model name is entered there is the model used. With nothing entered, stages 7, 10, 12 and 17 are skipped and the app is purely rule-based.
+**No model of our own is built in.** The LLM client in `src/llm.ts` talks to any OpenAI-compatible `chat/completions` endpoint entered in Settings (URL, model, key). If only a Sarvam key is saved, Sarvam's `sarvam-105b-conversations` is used. With no key, the LLM stages are skipped and the app is purely rule-based.
 
-All testing so far (471 unit tests, 25 browser tests, and the team's live testing) ran **without any LLM**. The LLM paths are tested with a stand-in model that returns fixed JSON.
+The LLM paths are tested with a stand-in model that returns fixed JSON; how well a real model judges these sentences has not been measured.
 
 ## 3. What is sent to the LLM, and what comes back
 
