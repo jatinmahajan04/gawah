@@ -1,6 +1,6 @@
 // The spoken complaint flow as an explicit state table. React-free.
 import type { Alternative, AmendKind, Complaint, RequiredSlot, RoutedRecord, RuleResult, Slots, ThreatVerdict } from '../types';
-import { QUESTIONS, wantsToStop, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow, scanThreat } from '../parse/slots';
+import { QUESTIONS, wantsToStop, answerForSlot, datetimeOpen, datetimeQuestion, extractSlots, findFamily, findLender, hasSubstance, saysDontKnow, saysMoreThanACall, scanThreat } from '../parse/slots';
 import { applyPeriod, mergeDateTime, parseDateTime } from '../parse/datetime';
 import { parseYesNo } from '../parse/yesno';
 import { normalizeHi } from '../parse/numbers';
@@ -77,6 +77,8 @@ export function routedLine(m: ModuleDef, ref: string): string {
 export type ComplaintOpts = { greet?: boolean };
 
 export type ComplaintData = {
+  /** Half answers to "किससे बात की?" so far. */
+  halfFamily?: number;
   /** Rule 2's judgement, keyed by the text it judged, so a correction judges again. */
   threat?: { text: string; tries?: number; ask?: { quote: string; rules: 'weak' | 'none'; ai: string }; verdict?: ThreatVerdict };
   greet: boolean;
@@ -205,7 +207,7 @@ const HAS_TIME_WORD = /\d|एक|दो|तीन|चार|पाँच|पा�
 export function guardSlots(got: Partial<Slots>, her: string, today: Date): Partial<Slots> {
   const out: Partial<Slots> = {};
   if (got.lender && saidBy(got.lender.replace(/फ़?ाइनेंस|finance/gi, ''), her, 1)) out.lender = got.lender;
-  if (got.agentSaid && hasSubstance(got.agentSaid) && saidBy(got.agentSaid, her)) out.agentSaid = got.agentSaid;
+  if (got.agentSaid && saysMoreThanACall(got.agentSaid, got.lender) && saidBy(got.agentSaid, her)) out.agentSaid = got.agentSaid;
   const dt = got.datetime;
   if (dt) {
     const keep = { ...dt };
@@ -800,6 +802,15 @@ export const complaintFlow: FlowDef<ComplaintData, ComplaintOpts> = {
       say: () => FAMILY_WHO,
       expect: 'slot',
       onInput: (d, input, fx) => {
+        // A half answer ("हां उन्होंने क") is asked again; the typing box appears after three tries.
+        const said = input.text.trim();
+        const half =
+          !hasSubstance(said) &&
+          !saysDontKnow(said) &&
+          answerForSlot('familyContacted', said, { now: now(fx) }).familyContacted !== false &&
+          !input.alts.some((a) => findFamily(a.transcript));
+        if (half) d.halfFamily = (d.halfFamily ?? 0) + 1;
+        if (half && d.halfFamily! < 5) return reask('familyWho', NOT_UNDERSTOOD);
         d.askedFamilyWho = true;
         const s = d.slots;
         const t = input.text.trim();

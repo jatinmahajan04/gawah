@@ -257,6 +257,8 @@ const FILLER = new Set(
     'maine', 'mera', 'meri', 'mere', 'mujhe', 'se', 'ne', 'ka', 'ki', 'ke', 'ko', 'hai', 'tha', 'thi', 'aur', 'agent',
     'loan', 'liya', 'li', 'wale', 'walon', 'company', 'from', 'the', 'a', 'i', 'my', 'took', 'name', 'naam', 'ji',
     'haan', 'to', 'ek', 'main', 'mai', 'hum', 'liye',
+    // "नहीं, सवेरा फाइनेंस" and "फोन आया सवेरा फाइनेंस से": not part of the company's name.
+    'नहीं', 'नही', 'ना', 'nahi', 'nahin', 'no', 'आया', 'आई', 'आए', 'aaya', 'aayi',
   ].map(normalizeHi),
 );
 
@@ -335,6 +337,14 @@ export function hasSubstance(text: string): boolean {
   const s = String(text ?? '');
   if (findThreat(s) || findFamily(s)?.contacted) return true;
   return tokenize(s).filter((t) => !FILLER_WORDS.has(t.norm) && !/^\d+$/.test(t.norm)).length >= 2;
+}
+
+/** Does this say anything beyond that a call came: who, when and "फ़ोन आया" are taken out first. */
+export function saysMoreThanACall(text: string, lender = ''): boolean {
+  if (findThreat(text) || findFamily(text)?.contacted) return true;
+  const known = new Set(tokenize(`${lender} फाइनेंस सवेरा पहले बाद आया आई आए दिन`).map((t) => t.norm));
+  const rest = tokenize(text).filter((t) => !known.has(t.norm) && !isDateTimeWord(t.norm) && !/^[\d:.]+$/.test(t.norm));
+  return hasSubstance(rest.map((t) => t.raw).join(' '));
 }
 
 /** The agent's words after "कहा कि" (quoted), else the clause with a threat in her account. */
